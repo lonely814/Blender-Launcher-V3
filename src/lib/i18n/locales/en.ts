@@ -111,6 +111,7 @@ export default {
 	'settings.startMinimized': 'Start minimized to tray',
 	'settings.startMinimizedHint': 'Requires the tray icon to be enabled.',
 	'settings.startOnBoot': 'Launch when Windows starts',
+	'settings.startOnBootHint': 'Adds a startup entry to the Windows Run key. Takes effect after the next sign-in.',
 	'settings.highDpi': 'Scale interface with system DPI',
 
 	// settings — appearance
@@ -142,6 +143,12 @@ export default {
 	'settings.layout.wideDesc': 'Tabs across the top, compact rows',
 	'settings.layout.detail': 'Detail',
 	'settings.layout.detailDesc': 'Wide rows plus a details panel',
+	'settings.layout.card': 'Cards',
+	'settings.layout.cardDesc': 'Dark card grid, emphasises the current version',
+	'settings.layout.macos': 'macOS',
+	'settings.layout.macosDesc': 'Native-style grouped list with vibrancy',
+	'settings.layout.spectrum2': 'Spectrum 2',
+	'settings.layout.spectrum2Desc': 'Adobe Spectrum 2 with layered depth and clear focus',
 
 	// settings — connection
 	'settings.connection.windows': 'Windows integration',

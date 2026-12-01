@@ -2,6 +2,7 @@
 	import { getCurrentWindow } from '@tauri-apps/api/window';
 	import type { Tab } from '$lib/types';
 	import { buildsLoading, downloads } from '$lib/stores';
+	import { settings } from '$lib/stores';
 	import { formatSpeed, progressPercent } from '$lib/format';
 	import { locale, makeTranslator } from '$lib/i18n';
 	import * as api from '$lib/api';
@@ -21,6 +22,7 @@
 	// $derived 而不是 $:：这些值不产生副作用，纯派生用 $derived 语义更准，
 	// 也避免 $: 语句在 runes 模式下被当作 effect 重复执行。
 	const tr = $derived(makeTranslator($locale));
+	const macosMode = $derived($settings?.layout === 'macos');
 	const tabs = $derived<Array<{ id: Tab; label: string }>>([
 		{ id: 'library', label: tr('tab.library') },
 		{ id: 'downloads', label: tr('tab.downloads') },
@@ -60,7 +62,7 @@
 </script>
 
 <!-- 原版无系统标题栏：自绘 32px 标题栏（拖拽区 + 窗口按钮） -->
-<header class="shrink-0 select-none bg-surface-1">
+<header class="shrink-0 select-none {macosMode ? 'bg-surface-2/80 backdrop-blur-xl' : 'bg-surface-1'}">
 	<div class="flex h-8 items-center" data-tauri-drag-region role="toolbar" tabindex="-1">
 		<button
 			class="ml-1 flex h-6 w-6 items-center justify-center rounded-sm2 text-ink-2 transition hover:bg-surface-4 hover:text-ink-1"
@@ -122,6 +124,32 @@
 			</svg>
 		</button>
 
+		<!-- macOS 布局标志按钮：红黄绿信号灯。 -->
+		{#if macosMode}
+			<div class="flex h-full items-center gap-2 pl-2 pr-1">
+				<button
+					class="flex h-3 w-3 items-center justify-center rounded-full bg-[#ff5f57] text-[#7a1f1a] transition hover:brightness-110"
+					title={tr('window.close')}
+					onclick={() => void appWindow.close()}
+				>
+					<svg width="7" height="7" viewBox="0 0 10 10" class="opacity-0 hover:opacity-100"><path d="M2.5 2.5l5 5M7.5 2.5l-5 5" stroke="currentColor" stroke-width="1.4" /></svg>
+				</button>
+				<button
+					class="flex h-3 w-3 items-center justify-center rounded-full bg-[#febc2e] text-[#7a5510] transition hover:brightness-110"
+					title={tr('window.minimize')}
+					onclick={() => void appWindow.minimize()}
+				>
+					<svg width="7" height="7" viewBox="0 0 10 10" class="opacity-0 hover:opacity-100"><path d="M2.5 5h5" stroke="currentColor" stroke-width="1.4" /></svg>
+				</button>
+				<button
+					class="flex h-3 w-3 items-center justify-center rounded-full bg-[#28c840] text-[#135c18] transition hover:brightness-110"
+					title={tr('window.maximize')}
+					onclick={() => void appWindow.toggleMaximize()}
+				>
+					<svg width="7" height="7" viewBox="0 0 10 10" class="opacity-0 hover:opacity-100"><path d="M3 3h4v4H3z" fill="none" stroke="currentColor" stroke-width="1.2" /></svg>
+				</button>
+			</div>
+		{:else}
 		<div class="flex h-full">
 			<button
 				class="flex h-8 w-11 items-center justify-center text-ink-2 transition hover:bg-surface-3 hover:text-ink-1"
@@ -145,14 +173,21 @@
 				<svg width="10" height="10" viewBox="0 0 10 10"><path d="M2 2l6 6M8 2l-6 6" stroke="currentColor" stroke-width="1.2" /></svg>
 			</button>
 		</div>
+		{/if}
 	</div>
 
 	<!-- 原版主 Tab：选中项底部橙色下划线 -->
-	<nav class="flex gap-px px-2">
+	<nav class="flex gap-px px-2 {macosMode ? 'justify-center pb-1' : ''}">
 		{#each tabs as item (item.id)}
 			<button
 				class="relative px-3.5 py-1.5 text-[13px] font-medium transition
-					{tab === item.id ? 'bg-surface-3 text-ink-1' : 'text-ink-2 hover:text-ink-1'}"
+					{macosMode
+						? tab === item.id
+							? 'rounded-md bg-surface-4/80 text-ink-1 shadow-sm'
+							: 'rounded-md text-ink-2 hover:bg-surface-3/60 hover:text-ink-1'
+						: tab === item.id
+							? 'bg-surface-3 text-ink-1'
+							: 'text-ink-2 hover:text-ink-1'}"
 				onclick={() => onTab(item.id)}
 			>
 				{item.label}
@@ -161,7 +196,7 @@
 						{activeDownloads}
 					</span>
 				{/if}
-				{#if tab === item.id}
+				{#if tab === item.id && !macosMode}
 					<span class="absolute inset-x-0 -bottom-px h-[2px] bg-accent"></span>
 				{/if}
 			</button>

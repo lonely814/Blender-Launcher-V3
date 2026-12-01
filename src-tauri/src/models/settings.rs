@@ -155,6 +155,12 @@ pub enum Layout {
     Wide,
     /// Wide + 右侧 280px 详情面板（三段式）。
     Detail,
+    /// 深色卡片网格：顶部页签 + 自适应卡片，不依赖虚拟滚动。
+    Card,
+    /// macOS 原生感：半透明分组列表与窗口信号灯按钮。
+    Macos,
+    /// Adobe Spectrum 2：分层深度与清晰焦点状态。
+    Spectrum2,
 }
 
 /// 强调色板。浅色主题下的取值一律压暗一档保证对比度。

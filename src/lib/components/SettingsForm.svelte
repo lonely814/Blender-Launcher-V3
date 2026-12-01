@@ -207,8 +207,8 @@
 
 	const layouts: Array<{ id: SettingsType['layout']; key: MsgKey; desc: MsgKey }> = [
 		{ id: 'classic', key: 'settings.layout.classic', desc: 'settings.layout.classicDesc' },
-		{ id: 'wide', key: 'settings.layout.wide', desc: 'settings.layout.wideDesc' },
-		{ id: 'detail', key: 'settings.layout.detail', desc: 'settings.layout.detailDesc' }
+		{ id: 'macos', key: 'settings.layout.macos', desc: 'settings.layout.macosDesc' },
+		{ id: 'spectrum2', key: 'settings.layout.spectrum2', desc: 'settings.layout.spectrum2Desc' }
 	];
 
 	/** 色板预览色块使用 dark 档取值，仅用于展示。 */
@@ -323,6 +323,7 @@
 							<SettingRow label={tr('settings.showUpdate')} toggle checked={editable.show_update_button} onclick={() => toggle('show_update_button')} />
 							<SettingRow label={tr('settings.notify')} toggle checked={editable.enable_new_builds_notifications} onclick={() => toggle('enable_new_builds_notifications')} />
 							<SettingRow label={tr('settings.highDpi')} toggle checked={editable.enable_high_dpi} onclick={() => toggle('enable_high_dpi')} />
+							<SettingRow label={tr('settings.startOnBoot')} hint={tr('settings.startOnBootHint')} toggle checked={editable.launch_on_startup} onclick={() => toggle('launch_on_startup')} />
 							<SettingRow label={tr('settings.tray')} hint={tr('settings.trayHint')} toggle checked={editable.show_tray_icon} onclick={() => toggle('show_tray_icon')} />
 							<SettingRow label={tr('settings.startMinimized')} hint={tr('settings.startMinimizedHint')} disabled={!editable.show_tray_icon} last toggle checked={editable.launch_minimized_to_tray} onclick={() => toggle('launch_minimized_to_tray')} />
 						</div>
@@ -403,12 +404,12 @@
 					<section>
 						<h2 class="mb-2 px-1 text-[13px] font-semibold text-ink-2">{tr('settings.appearance.layoutGroup')}</h2>
 						<div class="overflow-hidden rounded-sm2 border border-surface-4 bg-surface-2">
-							<!-- 布局是三选一的视觉选择，需要整行宽度来并排展示缩略说明，
-							     不适合走 SettingRow 的「标签左、控件右」结构 -->
-							<div class="px-4 py-3">
-								<div class="text-[13px] leading-5 text-ink-1">{tr('settings.appearance.layout')}</div>
-								<p class="mt-0.5 text-[12px] leading-snug text-ink-3">{tr('settings.appearance.layoutHint')}</p>
-								<div class="mt-2.5 grid grid-cols-3 gap-2">
+								<!-- 布局是四选一的视觉选择，需要整行宽度来并排展示缩略说明，
+								     不适合走 SettingRow 的「标签左、控件右」结构 -->
+								<div class="px-4 py-3">
+									<div class="text-[13px] leading-5 text-ink-1">{tr('settings.appearance.layout')}</div>
+									<p class="mt-0.5 text-[12px] leading-snug text-ink-3">{tr('settings.appearance.layoutHint')}</p>
+									<div class="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-3">
 									{#each layouts as item (item.id)}
 										<button
 											class="rounded-sm2 border px-3 py-2 text-left transition-colors

@@ -20,6 +20,13 @@ fn main() {
         tracing::info!(path = %root.display(), "portable mode");
     }
 
+    // 开机自启：用 settings.json 的值对齐 HKCU Run 键。
+    // 升级后 exe 路径变为新值，这里会重新写入；
+    // 写失败不阻断启动（企业策略禁用 reg.exe 的机器）。
+    if let Err(err) = blender_launcher_lib::service::autostart::apply(settings.launch_on_startup) {
+        tracing::warn!(error = %err, "failed to apply launch_on_startup at startup");
+    }
+
     // 建库骨架：原版启动即创建全部 8 个子目录（含 template）。
     // 幂等，失败只记警告——目录不可写时应用仍应能打开，
     // 用户可以在设置里改到别的路径。

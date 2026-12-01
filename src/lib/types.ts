@@ -97,8 +97,8 @@ export interface Settings {
 	show_update_button: boolean;
 	launch_minimized_to_tray: boolean;
 	enable_new_builds_notifications: boolean;
-	/** 'classic' = 左侧竖排页签（原版）, 'wide' = 顶部页签 + 紧凑行, 'detail' = wide + 详情面板 */
-	layout: 'classic' | 'wide' | 'detail';
+	/** 'classic' = 左侧竖排页签（原版）, 'wide' = 顶部页签 + 紧凑行, 'detail' = wide + 详情面板, 'card' = 深色卡片网格 */
+	layout: 'classic' | 'wide' | 'detail' | 'card' | 'macos' | 'spectrum2';
 	/** 强调色板；只换 accent，不影响 success/danger/info。 */
 	accent: 'orange' | 'blue' | 'green' | 'purple' | 'rose';
 	proxy: ProxySettings;

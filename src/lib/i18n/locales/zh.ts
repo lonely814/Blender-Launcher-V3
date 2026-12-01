@@ -116,6 +116,7 @@ const zh: Record<keyof typeof en, string> = {
 	'settings.startMinimized': '启动时最小化到托盘',
 	'settings.startMinimizedHint': '需要先启用托盘图标。',
 	'settings.startOnBoot': '开机时启动',
+	'settings.startOnBootHint': '写入 Windows 启动项，重启后自动运行。',
 	'settings.highDpi': '界面跟随系统缩放',
 
 	// settings — appearance
@@ -145,6 +146,12 @@ const zh: Record<keyof typeof en, string> = {
 	'settings.layout.wideDesc': '顶部横向页签，行高更小',
 	'settings.layout.detail': '详情',
 	'settings.layout.detailDesc': '紧凑布局加右侧详情面板',
+	'settings.layout.card': '卡片',
+	'settings.layout.cardDesc': '深色卡片网格，突出当前版本',
+	'settings.layout.macos': 'macOS',
+	'settings.layout.macosDesc': '原生质感分组列表与毛玻璃',
+	'settings.layout.spectrum2': 'Spectrum 2',
+	'settings.layout.spectrum2Desc': 'Adobe Spectrum 2 分层深度与清晰焦点',
 
 	// settings — connection
 	'settings.connection.windows': 'Windows 集成',

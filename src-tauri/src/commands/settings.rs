@@ -19,6 +19,12 @@ pub async fn update_settings(
     // 先落盘再更新内存：写失败时内存保持旧值，两端一致。
     settings::save_settings(&new_settings).map_err(|err| err.to_string())?;
 
+    // 开机自启：写入 HKCU Run 键（原版同名）。
+    // 写失败不阻断保存：用户仍可能拒绝 reg.exe（企业策略环境）。
+    if let Err(err) = crate::service::autostart::apply(new_settings.launch_on_startup) {
+        tracing::warn!(error = %err, "failed to apply launch_on_startup");
+    }
+
     let (install_dir_changed, previous_max) = {
         let current = state.settings.lock().unwrap();
         (

@@ -204,13 +204,29 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
-            if let TrayIconEvent::Click {
-                button: MouseButton::Left,
+            let TrayIconEvent::Click {
+                button,
                 button_state: MouseButtonState::Up,
                 ..
             } = event
-            {
-                toggle_window(tray.app_handle());
+            else {
+                return;
+            };
+            match button {
+                // 原版 tray_handler.py：左键显示/隐藏窗口。
+                MouseButton::Left => toggle_window(tray.app_handle()),
+                // 原版 MiddleClick → quick_launch（启动快捷启动列表第一个）。
+                // 复用命令实现，保证与全局热键、菜单项行为一致。
+                MouseButton::Middle => {
+                    let app = tray.app_handle().clone();
+                    tauri::async_runtime::spawn(async move {
+                        let state = app.state::<AppState>();
+                        if let Err(err) = quick_launch(app.clone(), state).await {
+                            tracing::warn!(error = %err, "tray middle-click quick launch failed");
+                        }
+                    });
+                }
+                _ => {}
             }
         })
         .build(app)?;

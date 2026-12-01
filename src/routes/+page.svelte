@@ -5,10 +5,10 @@
 	import { getVersion } from '@tauri-apps/api/app';
 	import Header from '$lib/components/Header.svelte';
 	import SideRail from '$lib/components/SideRail.svelte';
-	import TopTabs from '$lib/components/TopTabs.svelte';
-	import DetailPanel from '$lib/components/DetailPanel.svelte';
 	import ResizeHandles from '$lib/components/ResizeHandles.svelte';
 	import BuildList from '$lib/components/BuildList.svelte';
+	import MacosList from '$lib/components/MacosList.svelte';
+	import SpectrumList from '$lib/components/SpectrumList.svelte';
 	import StatusBar from '$lib/components/StatusBar.svelte';
 	import ContextMenu from '$lib/components/ContextMenu.svelte';
 	import SettingsForm from '$lib/components/SettingsForm.svelte';
@@ -101,16 +101,13 @@
 		if ($settings && !$settings.first_run_done) wizardOpen = true;
 	});
 
-	/** wide / detail 布局：子页签移到顶部，行密度收一档。经典布局保持原版结构。 */
 	const tr = $derived(makeTranslator($locale));
-	// 注意：wide 只含 'wide'。detail 是独立的更宽分支，
-	// 若把 detail 也并进 wide，模板里靠前的 wide 分支会把它截走。
-	const wide = $derived($settings?.layout === 'wide');
-	const detailMode = $derived($settings?.layout === 'detail');
+	// macOS 原生感布局与 Spectrum 2：各自独立分支。
+	const macosMode = $derived($settings?.layout === 'macos');
+	const spectrumMode = $derived($settings?.layout === 'spectrum2');
 
 	/** 详情面板的焦点行，与 selected（操作选中）语义分离。 */
 	let focusId = $state<string | null>(null);
-	let detailOpen = $state(true);
 	const focusBuild = $derived($builds.find((b) => b.id === focusId) ?? null);
 
 	// ---------- 插件页（docs/06） ----------
@@ -388,13 +385,6 @@
 
 	// 焦点行消失（删除/切页/重扫）时回落到当前第一行，避免面板显示已不存在的构建。
 	// 条件收敛：写完后 focusId 必然存在于 rows 中，effect 再跑一次就跳过。
-	$effect(() => {
-		if (!detailMode) return;
-		const list = rows;
-		if (list.length === 0) return;
-		if (list.some((row) => row.build.id === focusId)) return;
-		focusId = list[0].build.id;
-	});
 
 	/** 原版 Custom 页 = 库 custom/ 下的条目；用 url 前缀判断（id 是哈希）。 */
 	const isCustom = (b: Build) => b.url.startsWith('local:');
@@ -1055,77 +1045,44 @@
 					/>
 				</div>
 			</div>
-		{:else if wide}
-			<!-- Wide：顶部横向子页签 + 紧凑行，表格吃满宽度 -->
+		{:else if macosMode}
+			<!-- macOS 原生感：分组圆角列表 + 毛玻璃背景 + 窗口信号灯。 -->
 			<div class="flex min-w-0 flex-1 flex-col">
-				<TopTabs items={railItems} active={subTabId} onSelect={(id) => (subTabId = id)} />
-				<div class="min-h-0 flex-1">
-					<BuildList
-						{rows}
-						mode={tab}
-						{selected}
-						{sortKey}
-						{sortAsc}
-						{emptyText}
-						density="compact"
-						onSelect={(ids) => (selected = ids)}
-						onAction={handleRowAction}
-						onUpdate={handleUpdate}
-						onContextMenu={(build, event) => openMenu(build, event)}
-						onDefault={handleRowDefault}
-						onSort={handleSort}
-						onDeleteSelection={() => void confirmRemoveSelection()}
-						onReload={tab === 'library' && subTabId === 'custom' ? reloadCustom : null}
-					/>
-				</div>
+				<div class="border-b border-surface-4 bg-surface-2/80 px-3 py-2 text-[13px] font-semibold text-ink-1 backdrop-blur-xl">Blender Launcher</div>
+				<MacosList
+					{rows}
+					mode={tab}
+					{selected}
+					{emptyText}
+					onSelect={(ids) => (selected = ids)}
+					onFocus={(id) => (focusId = id)}
+					onAction={handleRowAction}
+					onUpdate={handleUpdate}
+					onContextMenu={(build, event) => openMenu(build, event)}
+					onDefault={handleRowDefault}
+					onReload={tab === 'library' && subTabId === 'custom' ? reloadCustom : null}
+				/>
 			</div>
-		{:else if detailMode}
-			<!-- Detail：顶部页签 + 列表 + 右侧详情面板（三段式） -->
+		{:else if spectrumMode}
+			<!-- Spectrum 2：语义化令牌 + 分层深度 + 强焦点态。 -->
 			<div class="flex min-w-0 flex-1 flex-col">
-				<div class="flex items-center border-b border-surface-4 bg-surface-2">
-					<div class="min-w-0 flex-1">
-						<TopTabs items={railItems} active={subTabId} onSelect={(id) => (subTabId = id)} />
-					</div>
-					{#if !detailOpen}
-						<button
-							class="mr-2 shrink-0 rounded-sm2 bg-surface-4 px-2 py-1 text-[11px] text-ink-2 hover:text-ink-1"
-							title={tr('detail.show')}
-							onclick={() => (detailOpen = true)}
-						>
-							Details
-						</button>
-					{/if}
+				<div class="border-b border-surface-4 bg-surface-1 px-4 py-2">
+					<h1 class="text-[13px] font-semibold text-ink-1">Blender Launcher</h1>
+					<p class="text-[11px] text-ink-3">构建库</p>
 				</div>
-				<div class="flex min-h-0 flex-1">
-					<div class="min-w-0 flex-1">
-						<BuildList
-							{rows}
-							mode={tab}
-							{selected}
-							{sortKey}
-							{sortAsc}
-							{emptyText}
-							density="compact"
-							onSelect={(ids) => (selected = ids)}
-							onFocus={(id) => (focusId = id)}
-							onAction={handleRowAction}
-							onUpdate={handleUpdate}
-							onContextMenu={(build, event) => openMenu(build, event)}
-							onDefault={handleRowDefault}
-							onSort={handleSort}
-							onDeleteSelection={() => void confirmRemoveSelection()}
-							onReload={tab === 'library' && subTabId === 'custom' ? reloadCustom : null}
-						/>
-					</div>
-					{#if detailOpen}
-						<DetailPanel
-							build={focusBuild}
-							selectedCount={selected.size}
-							onLaunch={handleRowAction}
-							onClose={() => (detailOpen = false)}
-						/>
-					{/if}
-				</div>
+				<SpectrumList
+					{rows}
+					mode={tab}
+					{selected}
+					{emptyText}
+					onSelect={(ids) => (selected = ids)}
+					onFocus={(id) => (focusId = id)}
+					onAction={handleRowAction}
+					onUpdate={handleUpdate}
+					onContextMenu={(build, event) => openMenu(build, event)}
+					onDefault={handleRowDefault}
+					onReload={tab === 'library' && subTabId === 'custom' ? reloadCustom : null}
+				/>
 			</div>
 		{:else}
 			<SideRail items={railItems} active={subTabId} onSelect={(id) => (subTabId = id)} />

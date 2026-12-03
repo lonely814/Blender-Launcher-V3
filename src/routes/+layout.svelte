@@ -1,7 +1,7 @@
 <script lang="ts">
 	import '../app.css';
 	import { onMount } from 'svelte';
-	import { initTheme, setMica, setThemeMode, type Accent, type ThemeMode } from '$lib/theme';
+	import { initTheme, setThemeMode, type Accent, type ThemeMode } from '$lib/theme';
 	import { settings } from '$lib/stores';
 	import { resolveLanguage, setLocale } from '$lib/i18n';
 
@@ -42,11 +42,7 @@ function suppressShellContextMenu(event: MouseEvent): void {
 		setLocale(resolveLanguage($settings?.language));
 	});
 
-	// Mica 在不支持的系统上会自动降级为不透明底。
-	$effect(() => {
-		setMica($settings?.enable_mica ?? true);
-	});
-
+	
 	$effect(() => {
 		if ($settings?.theme) {
 			setThemeMode($settings.theme as ThemeMode, ($settings.accent ?? 'orange') as Accent);

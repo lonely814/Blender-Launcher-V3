@@ -3,7 +3,7 @@
 	import * as api from '$lib/api';
 	import { formatBytes } from '$lib/format';
 	import { locale, makeTranslator, LANGUAGES, setLocale, type Lang } from '$lib/i18n';
-	import { micaActive, setAccent, setMica, setThemeMode, type Accent, type ThemeMode } from '$lib/theme';
+	import { setAccent, setThemeMode, type Accent, type ThemeMode } from '$lib/theme';
 	import SettingRow from './SettingRow.svelte';
 	import Segmented from './Segmented.svelte';
 	import type { AppUpdate, CleanupResult, LibraryStats, Settings as SettingsType } from '$lib/types';
@@ -89,7 +89,6 @@
 		| 'show_update_button'
 		| 'launch_minimized_to_tray'
 		| 'enable_new_builds_notifications'
-		| 'enable_mica'
 		| 'enable_extension_central';
 
 	function flag(key: BoolKey, value: boolean): void {
@@ -208,7 +207,8 @@
 	const layouts: Array<{ id: SettingsType['layout']; key: MsgKey; desc: MsgKey }> = [
 		{ id: 'classic', key: 'settings.layout.classic', desc: 'settings.layout.classicDesc' },
 		{ id: 'macos', key: 'settings.layout.macos', desc: 'settings.layout.macosDesc' },
-		{ id: 'spectrum2', key: 'settings.layout.spectrum2', desc: 'settings.layout.spectrum2Desc' }
+		{ id: 'spectrum2', key: 'settings.layout.spectrum2', desc: 'settings.layout.spectrum2Desc' },
+		{ id: 'fluent2', key: 'settings.layout.fluent2', desc: 'settings.layout.fluent2Desc' }
 	];
 
 	/** 色板预览色块使用 dark 档取值，仅用于展示。 */
@@ -221,7 +221,7 @@
 	];
 </script>
 
-<div class="mx-auto flex h-full w-full max-w-[980px] gap-6 px-6 py-5">
+<div class="settings-form mx-auto flex h-full w-full max-w-[980px] gap-6 px-6 py-5">
 	<!-- 左侧导航：与 Windows 11 设置一致。顶部分页在窄窗口下会折行，竖排不会。 -->
 	<nav class="w-[168px] shrink-0">
 		<h1 class="mb-3 flex h-[22px] items-center px-3 text-[15px] font-semibold text-ink-1">{tr('settings.title')}</h1>
@@ -332,18 +332,7 @@
 					<section class="mb-5">
 						<h2 class="mb-2 px-1 text-[13px] font-semibold text-ink-2">{tr('settings.appearance.window')}</h2>
 						<div class="overflow-hidden rounded-sm2 border border-surface-4 bg-surface-2">
-							<SettingRow
-								label={tr('settings.appearance.mica')}
-								hint={$micaActive ? tr('settings.appearance.micaActive') : tr('settings.appearance.micaUnavailable')}
-								toggle
-								checked={editable.enable_mica}
-								onclick={() => {
-									const next = !editable!.enable_mica;
-									editable = { ...editable!, enable_mica: next };
-									setMica(next);
-								}}
-							/>
-							<SettingRow label={tr('settings.appearance.theme')} hint={tr('settings.appearance.themeHint')} last>
+														<SettingRow label={tr('settings.appearance.theme')} hint={tr('settings.appearance.themeHint')} last>
 								<Segmented
 									items={themes.map((item) => ({ id: item.id, label: tr(item.key) }))}
 									value={editable.theme}
@@ -352,6 +341,49 @@
 										setThemeMode(id as ThemeMode, editable!.accent as Accent);
 									}}
 								/>
+							</SettingRow>
+						</div>
+					</section>
+
+					<section class="mb-5">
+						<h2 class="mb-2 px-1 text-[13px] font-semibold text-ink-2">{tr('settings.appearance.networkGroup')}</h2>
+						<div class="overflow-hidden rounded-sm2 border border-surface-4 bg-surface-2">
+							<SettingRow label={tr('settings.appearance.networkBackground')} hint={tr('settings.appearance.networkBackgroundHint')}>
+								<Segmented
+									value={editable.enable_network_background ? 'on' : 'off'}
+									items={[
+										{ id: 'off', label: tr('settings.off') },
+										{ id: 'on', label: tr('settings.on') }
+									]}
+									onSelect={(value) => {
+										editable = { ...editable!, enable_network_background: value === 'on' };
+									}}
+								/>
+							</SettingRow>
+							<SettingRow label={tr('settings.appearance.networkIcon')} hint={tr('settings.appearance.networkIconHint')} last>
+								<div class="flex flex-col items-end gap-1.5">
+									<div class="flex gap-1.5">
+										{#each Object.entries(api.NETWORK_ICONS) as [id, url] (id)}
+											<button
+												class="flex h-9 w-9 items-center justify-center rounded-sm2 border-2 transition-transform hover:scale-110
+													{editable.network_icon === id ? 'border-ink-1' : 'border-transparent'}"
+												title={id}
+												aria-label={id}
+												onclick={() => {
+													editable = { ...editable!, network_icon: id as never };
+												}}
+											>
+												<img src={url} alt="" class="h-6 w-6 object-contain" />
+											</button>
+										{/each}
+									</div>
+									<button
+										class="text-[11px] text-ink-3 hover:text-danger"
+										onclick={() => { editable = { ...editable!, network_icon: null }; }}
+									>
+										{tr('settings.clearSelection')}
+									</button>
+								</div>
 							</SettingRow>
 						</div>
 					</section>
@@ -409,7 +441,7 @@
 								<div class="px-4 py-3">
 									<div class="text-[13px] leading-5 text-ink-1">{tr('settings.appearance.layout')}</div>
 									<p class="mt-0.5 text-[12px] leading-snug text-ink-3">{tr('settings.appearance.layoutHint')}</p>
-									<div class="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-3">
+									<div class="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
 									{#each layouts as item (item.id)}
 										<button
 											class="rounded-sm2 border px-3 py-2 text-left transition-colors

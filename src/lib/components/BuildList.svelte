@@ -5,6 +5,7 @@
 	import { settings } from '$lib/stores';
 	import { locale, makeTranslator, intlLocale } from '$lib/i18n';
 	import { windowRange } from '$lib/virtual';
+	import NetworkIcon from './NetworkIcon.svelte';
 
 	let {
 		rows = [],
@@ -198,6 +199,7 @@
 <div class="flex h-full flex-col overflow-hidden">
 	<!-- 列头：原版三列可点击排序；Custom 页左侧是 Reload 按钮 -->
 	<div class="flex shrink-0 items-center border-b border-surface-1 bg-surface-3 text-[13px] font-semibold text-ink-1">
+		<div class="w-[40px] shrink-0"></div>
 		{#if onReload}
 			<div class="flex w-[95px] shrink-0 items-stretch">
 				<button
@@ -273,7 +275,7 @@
 				     高度写死为 rowHeight——windowRange 的偏移基于常量，
 				     让内容自由撑高会让下面的行整体错位。 -->
 				<div
-					class="flex cursor-default items-center {compact ? 'text-[12px]' : 'text-[13px]'}
+					class="relative flex cursor-default items-center overflow-hidden {compact ? 'text-[12px]' : 'text-[13px]'}
 						{selected.has(row.build.id)
 						? 'bg-surface-5 ring-1 ring-inset ring-accent/50'
 						: absolute % 2 === 0
@@ -292,11 +294,15 @@
 					ondblclick={(event) => onDefault(row.build, event.shiftKey)}
 					onkeydown={(event) => event.key === 'Enter' && onDefault(row.build, event.shiftKey)}
 				>
-					<!-- 原版 launchButton setFixedWidth(95)、撑满行高，按钮本身就是
+					<!-- 图标独占最左侧区域：固定 40px 列，放大到 28px，不与版本号同行 -->
+					<div class="relative flex w-[40px] shrink-0 items-center justify-center {cellPad}">
+						<NetworkIcon size={28} />
+					</div>
+						<!-- 原版 launchButton setFixedWidth(95)、撑满行高，按钮本身就是
 					     整块 95px×行高的色块。出现更新按钮时原版把 launch 收窄到 70、
 					     再并排一个 25px 更新按钮，**合计仍是 95**——列宽不变，
 					     所以这里外层固定 95px，两个按钮在同一个格子内分配。 -->
-					<div class="flex h-full w-[95px] shrink-0 items-stretch">
+					<div class="relative flex h-full w-[95px] shrink-0 items-stretch">
 						<button
 							class="h-full px-2 font-medium text-white transition
 								{updateOf(row.build) ? 'w-[70px]' : 'flex-1'}
@@ -326,24 +332,24 @@
 						{/if}
 					</div>
 					<div
-						class="truncate {cellPad} text-ink-1
+						class="relative flex min-w-0 items-center {cellPad} text-ink-1
 							{updateOf(row.build) ? 'min-w-[60px] flex-[0_0_115px]' : 'min-w-[85px] flex-[0_0_140px]'}"
 						title={row.build.version}
 					>
-						{row.build.version}
+						<span class="truncate">{row.build.version}</span>
 					</div>
 					<!-- 分支列显示原版 display_label（自定义名优先，其次按分支/变体生成），
 					     没有 label 时回退到枚举名并首字母大写（原版 branch.title()）。 -->
 					<div
-						class="min-w-[80px] flex-1 truncate {cellPad} capitalize text-ink-2"
+						class="relative min-w-[80px] flex-1 truncate {cellPad} capitalize text-ink-2"
 						title={row.build.label ?? row.build.branch}
 					>
 						{row.build.label ?? row.build.branch}
 					</div>
-					<div class="w-[152px] shrink-0 truncate {cellPad} text-right tabular-nums text-ink-2">
+					<div class="relative w-[152px] shrink-0 truncate {cellPad} text-right tabular-nums text-ink-2">
 						{showHash ? hashOf(row.build) : dateText(row.build)}
 					</div>
-					<div class="flex w-[28px] shrink-0 items-center justify-center">
+					<div class="relative flex w-[28px] shrink-0 items-center justify-center">
 						{#if row.instances > 0}
 							<span
 								class="flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-accent px-1 text-[10px] font-semibold text-accent-ink"

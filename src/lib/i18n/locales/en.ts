@@ -21,6 +21,12 @@ export default {
 	'col.commitTime': 'Commit Time',
 	'col.uploadTime': 'Upload Time',
 	'col.buildHash': 'Build Hash',
+	'sort.label': 'Sort',
+	'sort.date': 'Date',
+	'sort.version': 'Version',
+	'sort.branch': 'Branch',
+	'sort.asc': 'Ascending',
+	'sort.desc': 'Descending',
 
 	// row actions
 	'action.launch': 'Launch',
@@ -116,11 +122,6 @@ export default {
 
 	// settings — appearance
 	'settings.appearance.window': 'Window',
-	'settings.appearance.mica': 'Mica background',
-	'settings.appearance.micaHint':
-		'Blends the window with the desktop wallpaper. Requires Windows 11 22H2 or newer.',
-	'settings.appearance.micaActive': 'Mica is active.',
-	'settings.appearance.micaUnavailable': 'Not available on this system — a solid background is used.',
 	'settings.appearance.theme': 'Theme',
 	'settings.appearance.themeHint': 'System follows the Windows light and dark setting.',
 	'settings.theme.dark': 'Dark',
@@ -129,6 +130,14 @@ export default {
 	'settings.appearance.language': 'Language',
 	'settings.appearance.languageAuto': 'Match system',
 	'settings.appearance.languageHint': 'Labels update immediately; no restart needed.',
+	'settings.appearance.networkGroup': 'Network',
+	'settings.appearance.networkBackground': 'Animated background',
+	'settings.appearance.networkBackgroundHint': 'Fetch a random wallpaper every 30 seconds or on restart.',
+	'settings.appearance.networkIcon': 'Build icon',
+	'settings.appearance.networkIconHint': 'Pick one icon for all builds.',
+	'settings.on': 'On',
+	'settings.clearSelection': 'Clear',
+	'settings.off': 'Off',
 	'settings.appearance.accentGroup': 'Colour',
 	'settings.appearance.languageGroup': 'Language & region',
 	'settings.appearance.layoutGroup': 'Interface',
@@ -149,6 +158,8 @@ export default {
 	'settings.layout.macosDesc': 'Native-style grouped list with vibrancy',
 	'settings.layout.spectrum2': 'Spectrum 2',
 	'settings.layout.spectrum2Desc': 'Adobe Spectrum 2 with layered depth and clear focus',
+	'settings.layout.fluent2': 'Fluent 2',
+	'settings.layout.fluent2Desc': 'Windows-native calm hierarchy with a navigation pane',
 
 	// settings — connection
 	'settings.connection.windows': 'Windows integration',

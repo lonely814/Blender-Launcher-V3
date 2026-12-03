@@ -153,6 +153,19 @@ export async function getBuildInfo(buildId: string): Promise<BuildInfoInput> {
 	return invoke<BuildInfoInput>('get_build_info', { buildId });
 }
 
+/** 网络背景图：返回缓存文件路径（asset:// 由前端 convertFileSrc 生成）。 */
+export async function getNetworkBackground(): Promise<string> {
+	return invoke<string>('get_network_background');
+}
+
+/** 4 个可选网络图标。值写进 settings.json，URL 只在这里维护。 */
+export const NETWORK_ICONS = {
+	white: 'https://download.blender.org/branding/community/blender_community_badge_white.svg',
+	black: 'https://download.blender.org/branding/community/blender_community_badge_black.svg',
+	orange: 'https://download.blender.org/branding/community/blender_community_badge_orange.svg',
+	default: 'https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/blender/default.svg'
+} as const;
+
 export async function moveBuildToCategory(buildId: string, branch: string): Promise<void> {
 	return invoke('move_build_to_category', { buildId, branch });
 }

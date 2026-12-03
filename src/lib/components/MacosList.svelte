@@ -12,6 +12,8 @@
 	import { formatDateWithTime } from '$lib/format';
 	import { intlLocale, locale, makeTranslator } from '$lib/i18n';
 	import { settings } from '$lib/stores';
+	import NetworkIcon from './NetworkIcon.svelte';
+	import { resolveRowSelection } from '$lib/list-selection';
 
 	let {
 		rows = [],
@@ -65,26 +67,9 @@
 	let anchor: string | null = null;
 	function handleClick(row: BuildRow, event: MouseEvent): void {
 		onFocus(row.build.id);
-		if (mode === 'library' && (event.ctrlKey || event.metaKey)) {
-			const next = new Set(selected);
-			if (next.has(row.build.id)) next.delete(row.build.id);
-			else next.add(row.build.id);
-			onSelect(next);
-			anchor = row.build.id;
-			return;
-		}
-		if (mode === 'library' && event.shiftKey && anchor) {
-			const ids = rows.map((r) => r.build.id);
-			const from = ids.indexOf(anchor);
-			const to = ids.indexOf(row.build.id);
-			if (from !== -1 && to !== -1) {
-				const [lo, hi] = from < to ? [from, to] : [to, from];
-				onSelect(new Set(ids.slice(lo, hi + 1)));
-				return;
-			}
-		}
-		onSelect(new Set([row.build.id]));
-		anchor = row.build.id;
+		const result = resolveRowSelection(row, event, rows, selected, anchor, mode);
+		onSelect(result.next);
+		anchor = result.anchor;
 	}
 </script>
 
@@ -119,7 +104,7 @@
 			{#each rows as row (row.build.id)}
 				{@const isSelected = selected.has(row.build.id)}
 				<div
-					class="group flex items-center gap-3 rounded-xl border px-3.5 py-2.5 shadow-sm backdrop-blur-md transition-all duration-150
+					class="group relative flex items-center gap-3 overflow-hidden rounded-xl border px-3.5 py-2.5 shadow-sm backdrop-blur-md transition-all duration-150
 						{isSelected
 						? 'border-transparent bg-menu-select text-white shadow-md'
 						: 'border-surface-4/50 bg-surface-2/75 hover:border-surface-5/70 hover:bg-surface-3/80'}"
@@ -133,8 +118,11 @@
 					ondblclick={(event) => onDefault(row.build, event.shiftKey)}
 					onkeydown={(event) => event.key === 'Enter' && onDefault(row.build, event.shiftKey)}
 				>
-					<!-- 版本 / 分支 -->
-					<div class="min-w-0 flex-1">
+						<!-- 图标独占最左侧区域；版本仍在原信息位置 -->
+					<div class="relative flex w-12 shrink-0 items-center justify-center">
+						<NetworkIcon size={32} />
+					</div>
+					<div class="relative min-w-0 flex-1">
 						<div class="flex items-center gap-2">
 							<span
 								class="min-w-0 truncate text-[14px] font-semibold tabular-nums {isSelected ? 'text-white' : 'text-ink-1'}"
@@ -170,7 +158,7 @@
 					{/if}
 
 					<!-- 操作按钮 -->
-					<div class="flex shrink-0 items-center gap-1.5">
+					<div class="relative flex shrink-0 items-center gap-1.5">
 						<button
 							class="h-7 rounded-lg px-3 text-[12px] font-medium text-white shadow-sm transition hover:brightness-110 active:brightness-95
 								{row.action === 'running' ? 'bg-accent' : 'bg-success'}"

@@ -71,6 +71,23 @@ pub struct Settings {
     /// 一变就识别不出有哪些构建可下。
     #[serde(default)]
     pub download_mirror: Option<DownloadMirror>,
+    /// 全局背景图开关：开启后从 t.alcy.cc 拉一张随机壁纸铺满窗口。
+    /// 每 30 秒或重启时换一张；关掉即恢复纯色背景。
+    #[serde(default)]
+    pub enable_network_background: bool,
+    /// 构建列表图标：4 选 1 的网络 SVG。`None` = 不显示图标。
+    #[serde(default)]
+    pub network_icon: Option<NetworkIcon>,
+}
+
+/// 构建列表使用的网络图标。地址集中在前端常量表，后端只存枚举值。
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum NetworkIcon {
+    White,
+    Black,
+    Orange,
+    Default,
 }
 
 /// 支持替换下载源的镜像站。
@@ -161,6 +178,8 @@ pub enum Layout {
     Macos,
     /// Adobe Spectrum 2：分层深度与清晰焦点状态。
     Spectrum2,
+    /// Fluent 2：Windows 原生风格，平静层级 + 统一圆角。
+    Fluent2,
 }
 
 /// 强调色板。浅色主题下的取值一律压暗一档保证对比度。
@@ -225,6 +244,8 @@ impl Default for Settings {
             enable_extension_central: false,
             extension_central_dir: None,
             download_mirror: None,
+            enable_network_background: false,
+            network_icon: None,
         }
     }
 }

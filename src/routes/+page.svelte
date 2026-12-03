@@ -4,11 +4,13 @@
 	import { getCurrentWebview } from '@tauri-apps/api/webview';
 	import { getVersion } from '@tauri-apps/api/app';
 	import Header from '$lib/components/Header.svelte';
+	import SortControl from '$lib/components/SortControl.svelte';
 	import SideRail from '$lib/components/SideRail.svelte';
 	import ResizeHandles from '$lib/components/ResizeHandles.svelte';
 	import BuildList from '$lib/components/BuildList.svelte';
 	import MacosList from '$lib/components/MacosList.svelte';
 	import SpectrumList from '$lib/components/SpectrumList.svelte';
+	import FluentNavigation from '$lib/components/FluentNavigation.svelte';
 	import StatusBar from '$lib/components/StatusBar.svelte';
 	import ContextMenu from '$lib/components/ContextMenu.svelte';
 	import SettingsForm from '$lib/components/SettingsForm.svelte';
@@ -70,6 +72,8 @@
 	/** 未识别的 custom 子目录 → 弹 Build Entry Creator。 */
 	let dialogPath = $state<string | null>(null);
 	let dialogInitial = $state<null | Record<string, unknown>>(null);
+	/** 编辑的是哪个构建；null = 新建，对话框不显示图片设置。 */
+	let dialogBuildId = $state<string | null>(null);
 	let wizardOpen = $state(false);
 
 	/** 应用版本来自 Tauri（tauri.conf.json），不要在界面里硬编码。 */
@@ -105,9 +109,11 @@
 	// macOS 原生感布局与 Spectrum 2：各自独立分支。
 	const macosMode = $derived($settings?.layout === 'macos');
 	const spectrumMode = $derived($settings?.layout === 'spectrum2');
+	const fluentMode = $derived($settings?.layout === 'fluent2');
 
 	/** 详情面板的焦点行，与 selected（操作选中）语义分离。 */
 	let focusId = $state<string | null>(null);
+	let fluentDetailOpen = $state(true);
 	const focusBuild = $derived($builds.find((b) => b.id === focusId) ?? null);
 
 	// ---------- 插件页（docs/06） ----------
@@ -386,6 +392,15 @@
 	// 焦点行消失（删除/切页/重扫）时回落到当前第一行，避免面板显示已不存在的构建。
 	// 条件收敛：写完后 focusId 必然存在于 rows 中，effect 再跑一次就跳过。
 
+	// 焦点行消失时回落到第一行，供 Fluent 详情面板使用。
+	$effect(() => {
+		if (!fluentMode) return;
+		const list = rows;
+		if (list.length === 0) return;
+		if (list.some((row) => row.build.id === focusId)) return;
+		focusId = list[0].build.id;
+	});
+
 	/** 原版 Custom 页 = 库 custom/ 下的条目；用 url 前缀判断（id 是哈希）。 */
 	const isCustom = (b: Build) => b.url.startsWith('local:');
 
@@ -570,6 +585,7 @@
 	function initCustom(build: Build): void {
 		dialogPath = build.install_path ?? null;
 		dialogInitial = null;
+		dialogBuildId = null;
 	}
 
 	function openMenu(build: Build | null, event: MouseEvent): void {
@@ -825,6 +841,7 @@
 	 * 字段重置掉——用户改了自定义名，构建哈希却没了，看上去就是「保存无效」。
 	 */
 	async function openEditDialog(build: Build): Promise<void> {
+		dialogBuildId = build.id;
 		try {
 			const info = await api.getBuildInfo(build.id);
 			dialogInitial = { ...info };
@@ -922,12 +939,55 @@
 	async function afterDialogSave(): Promise<void> {
 		await checkLibrary();
 	}
+	// 网络背景：开启后每 30 秒换一张；关闭时清空并停定时器。
+	let backgroundSrc = $state<string | null>(null);
+	let backgroundTimer: ReturnType<typeof setInterval> | null = null;
+
+	async function rotateBackground(): Promise<void> {
+		try {
+			backgroundSrc = await api.getNetworkBackground();
+		} catch {
+			// 断网时保留上一张；首次失败则保持纯色背景。
+		}
+	}
+
+	$effect(() => {
+		const enabled = $settings?.enable_network_background === true;
+		if (backgroundTimer !== null) {
+			clearInterval(backgroundTimer);
+			backgroundTimer = null;
+		}
+		if (!enabled) {
+			backgroundSrc = null;
+			return;
+		}
+		void rotateBackground();
+		backgroundTimer = setInterval(() => void rotateBackground(), 30_000);
+		return () => {
+			if (backgroundTimer !== null) clearInterval(backgroundTimer);
+			backgroundTimer = null;
+		};
+	});
+
 </script>
 
 <div
-	class="relative flex h-screen flex-col overflow-hidden app-shell"
+	class="relative isolate flex h-screen flex-col overflow-hidden app-shell" data-network-bg={backgroundSrc ? 'on' : 'off'}
 	role="application"
 >
+	{#if backgroundSrc}
+		<div
+			class="pointer-events-none absolute inset-0 -z-20 bg-cover bg-center bg-no-repeat"
+			style="background-image: url('{backgroundSrc}')"
+			aria-hidden="true"
+		></div>
+		<!-- 壁纸上方铺一层半透明模糊：所有页面统一获得 macOS 式毛玻璃，
+		     内容仍在正常层叠顺序里，底栏/设置页不会被盖住。 -->
+		<div
+			class="pointer-events-none absolute inset-0 -z-10 bg-surface-1/40 backdrop-blur-2xl"
+			aria-hidden="true"
+		></div>
+	{/if}
 	<Header
 		tab={tab}
 		onTab={(next) => {
@@ -1049,6 +1109,7 @@
 			<!-- macOS 原生感：分组圆角列表 + 毛玻璃背景 + 窗口信号灯。 -->
 			<div class="flex min-w-0 flex-1 flex-col">
 				<div class="border-b border-surface-4 bg-surface-2/80 px-3 py-2 text-[13px] font-semibold text-ink-1 backdrop-blur-xl">Blender Launcher</div>
+				<SortControl {sortKey} {sortAsc} onSort={handleSort} />
 				<MacosList
 					{rows}
 					mode={tab}
@@ -1070,6 +1131,7 @@
 					<h1 class="text-[13px] font-semibold text-ink-1">Blender Launcher</h1>
 					<p class="text-[11px] text-ink-3">构建库</p>
 				</div>
+				<SortControl {sortKey} {sortAsc} onSort={handleSort} />
 				<SpectrumList
 					{rows}
 					mode={tab}
@@ -1084,10 +1146,33 @@
 					onReload={tab === 'library' && subTabId === 'custom' ? reloadCustom : null}
 				/>
 			</div>
+		{:else if fluentMode}
+			<!-- Fluent 2 NavigationView：左侧导航栏 + 中间列表 + 右侧详情面板。 -->
+			<SortControl {sortKey} {sortAsc} onSort={handleSort} />
+			<FluentNavigation
+				{rows}
+				mode={tab}
+				{selected}
+				navItems={railItems.map((item) => ({ ...item, icon: item.id === 'custom' ? 'folder' : 'file' }))}
+				activeNav={subTabId}
+				{focusBuild}
+				detailOpen={fluentDetailOpen}
+				onNav={(id) => (subTabId = id)}
+				onSelect={(ids) => (selected = ids)}
+				onFocus={(id) => (focusId = id)}
+				onAction={handleRowAction}
+				onUpdate={handleUpdate}
+				onContextMenu={(build, event) => openMenu(build, event)}
+				onDefault={handleRowDefault}
+				onToggleDetail={() => (fluentDetailOpen = !fluentDetailOpen)}
+				{emptyText}
+				onReload={tab === 'library' && subTabId === 'custom' ? reloadCustom : null}
+			/>
 		{:else}
 			<SideRail items={railItems} active={subTabId} onSelect={(id) => (subTabId = id)} />
 
-			<div class="min-w-0 flex-1">
+			<div class="flex min-w-0 flex-1 flex-col">
+				<SortControl {sortKey} {sortAsc} onSort={handleSort} />
 				<BuildList
 					{rows}
 					mode={tab}
@@ -1157,7 +1242,12 @@
 		<BuildEntryDialog
 			path={dialogPath}
 			initial={dialogInitial as never}
-			onClose={() => (dialogPath = null)}
+			buildId={dialogBuildId}
+			build={$builds.find((b) => b.id === dialogBuildId) ?? null}
+			onClose={() => {
+				dialogPath = null;
+				dialogBuildId = null;
+			}}
 			onSaved={afterDialogSave}
 		/>
 	{/if}

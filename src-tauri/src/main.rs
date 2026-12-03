@@ -87,6 +87,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(state)
+        .manage(commands::network_image::CacheState::default())
         .setup(|app| {
             let handle = app.handle().clone();
             // 托盘：初始化失败不阻断启动（无托盘环境很常见）。
@@ -104,11 +105,11 @@ fn main() {
                 commands::tray::register_quick_launch_hotkey(&handle);
             }
 
-            // launch_minimized_to_tray：启动即隐藏，只能从托盘唤出。
-            // 没有托盘时强制显示，否则窗口再也打不开。
-            if prefs.1 && prefs.0 {
+            // 窗口在 tauri.conf.json 里以 visible:false 创建，避免启动到
+            // setup 隐藏之间闪一下白。这里只在不需要 minimized 时主动显示。
+            if !(prefs.1 && prefs.0) {
                 if let Some(window) = app.get_webview_window("main") {
-                    let _ = window.hide();
+                    let _ = window.show();
                 }
             }
 
@@ -199,6 +200,7 @@ fn main() {
             commands::settings::set_first_run_done,
             commands::settings::pick_directory,
             commands::app_update::check_app_update,
+            commands::network_image::get_network_background,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

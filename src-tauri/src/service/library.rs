@@ -273,6 +273,8 @@ fn local_build(
         );
         build.label = label;
         build.is_frozen = entry.is_frozen;
+        // 文件名来自磁盘上的可编辑文件，只有通过白名单校验的才进 Build，
+        // 否则一个手改的 "../x.png" 会被后面拼进读取路径。
         return build;
     }
 

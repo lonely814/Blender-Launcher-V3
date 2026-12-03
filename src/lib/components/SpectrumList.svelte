@@ -14,6 +14,8 @@
 	import { formatDateWithTime } from '$lib/format';
 	import { intlLocale, locale, makeTranslator } from '$lib/i18n';
 	import { settings } from '$lib/stores';
+	import { resolveRowSelection } from '$lib/list-selection';
+	import NetworkIcon from './NetworkIcon.svelte';
 
 	let {
 		rows = [],
@@ -67,26 +69,9 @@
 	let anchor: string | null = null;
 	function handleClick(row: BuildRow, event: MouseEvent): void {
 		onFocus(row.build.id);
-		if (mode === 'library' && (event.ctrlKey || event.metaKey)) {
-			const next = new Set(selected);
-			if (next.has(row.build.id)) next.delete(row.build.id);
-			else next.add(row.build.id);
-			onSelect(next);
-			anchor = row.build.id;
-			return;
-		}
-		if (mode === 'library' && event.shiftKey && anchor) {
-			const ids = rows.map((r) => r.build.id);
-			const from = ids.indexOf(anchor);
-			const to = ids.indexOf(row.build.id);
-			if (from !== -1 && to !== -1) {
-				const [lo, hi] = from < to ? [from, to] : [to, from];
-				onSelect(new Set(ids.slice(lo, hi + 1)));
-				return;
-			}
-		}
-		onSelect(new Set([row.build.id]));
-		anchor = row.build.id;
+		const result = resolveRowSelection(row, event, rows, selected, anchor, mode);
+		onSelect(result.next);
+		anchor = result.anchor;
 	}
 </script>
 
@@ -122,7 +107,7 @@
 			{#each rows as row, index (row.build.id)}
 				{@const isSelected = selected.has(row.build.id)}
 				<div
-					class="group flex items-center gap-3 border-b border-surface-4/60 px-3 py-2 outline-none transition-colors duration-150 last:border-b-0
+					class="group relative flex items-center gap-3 border-b border-surface-4/60 px-3 py-2 outline-none transition-colors duration-150 last:border-b-0
 						focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent
 						{isSelected
 						? 'bg-accent/10'
@@ -139,29 +124,35 @@
 					ondblclick={(event) => onDefault(row.build, event.shiftKey)}
 					onkeydown={(event) => event.key === 'Enter' && onDefault(row.build, event.shiftKey)}
 				>
-					<!-- 左侧 2px 选中条（Spectrum 的 selection indicator） -->
-					<span class="h-6 w-[2px] shrink-0 rounded-full {isSelected ? 'bg-accent' : 'bg-transparent'}"></span>
+						<!-- 左侧 2px 选中条（Spectrum 的 selection indicator） -->
+					<span class="relative h-6 w-[2px] shrink-0 rounded-full {isSelected ? 'bg-accent' : 'bg-transparent'}"></span>
 
-					<!-- 版本 + 分支 + 时间：精确层级 -->
-					<div class="min-w-0 flex-[0_0_150px]">
-						<div class="truncate text-[13px] font-semibold tabular-nums text-ink-1" title={row.build.version}>
-							{row.build.version}
-						</div>
-						<div class="mt-0.5 truncate text-[11px] text-ink-3">{branchText(row.build)}</div>
+					<!-- 图标独占最左侧区域；版本仍在原信息位置 -->
+					<div class="relative flex w-10 shrink-0 items-center justify-center">
+						<NetworkIcon size={28} />
 					</div>
-					<div class="min-w-0 flex-1 text-[11px] tabular-nums text-ink-2">
+					<!-- 版本 + 分支 + 时间：精确层级 -->
+					<div class="relative flex min-w-0 items-center">
+						<div class="min-w-0 flex-[0_0_150px]">
+							<div class="truncate text-[13px] font-semibold tabular-nums text-ink-1" title={row.build.version}>
+								{row.build.version}
+							</div>
+							<div class="mt-0.5 truncate text-[11px] text-ink-3">{branchText(row.build)}</div>
+						</div>
+					</div>
+					<div class="relative min-w-0 flex-1 text-[11px] tabular-nums text-ink-2">
 						{dateText(row.build)}
 					</div>
 
 					<!-- 状态标记 -->
 					{#if row.build.is_installed}
-						<span class="shrink-0 rounded-sm2 border border-success/40 bg-success/10 px-1.5 py-0.5 text-[10px] font-medium text-success">
+						<span class="relative shrink-0 rounded-sm2 border border-success/40 bg-success/10 px-1.5 py-0.5 text-[10px] font-medium text-success">
 							{tr('ext.badgeInstalled')}
 						</span>
 					{/if}
 					{#if row.instances > 0}
 						<span
-							class="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-sm2 bg-accent px-1.5 text-[10px] font-semibold tabular-nums text-accent-ink"
+							class="relative flex h-5 min-w-5 shrink-0 items-center justify-center rounded-sm2 bg-accent px-1.5 text-[10px] font-semibold tabular-nums text-accent-ink"
 							title={tr('action.runningInstances')}
 						>
 							{row.instances}
@@ -169,7 +160,7 @@
 					{/if}
 
 					<!-- 操作：Spectrum 风格方角按钮 + 清晰焦点环 -->
-					<div class="flex shrink-0 items-center gap-1.5">
+					<div class="relative flex shrink-0 items-center gap-1.5">
 						<button
 							class="h-7 rounded-sm2 px-3 text-[12px] font-medium text-white transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent
 								{row.action === 'running' ? 'bg-accent' : 'bg-success hover:brightness-110'}"

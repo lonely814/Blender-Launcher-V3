@@ -27,6 +27,12 @@ const zh: Record<keyof typeof en, string> = {
 	'col.commitTime': '提交时间',
 	'col.uploadTime': '上传时间',
 	'col.buildHash': '构建哈希',
+	'sort.label': '排序',
+	'sort.date': '时间',
+	'sort.version': '版本',
+	'sort.branch': '分支',
+	'sort.asc': '升序',
+	'sort.desc': '降序',
 
 	// row actions
 	'action.launch': '启动',
@@ -121,10 +127,6 @@ const zh: Record<keyof typeof en, string> = {
 
 	// settings — appearance
 	'settings.appearance.window': '窗口',
-	'settings.appearance.mica': '云母背景',
-	'settings.appearance.micaHint': '让窗口透出桌面壁纸的质感。需要 Windows 11 22H2 或更高版本。',
-	'settings.appearance.micaActive': '云母效果已启用。',
-	'settings.appearance.micaUnavailable': '当前系统不支持，已改用纯色背景。',
 	'settings.appearance.theme': '主题',
 	'settings.appearance.themeHint': '跟随系统时会自动使用 Windows 的深色或浅色设置。',
 	'settings.theme.dark': '深色',
@@ -133,6 +135,14 @@ const zh: Record<keyof typeof en, string> = {
 	'settings.appearance.language': '语言',
 	'settings.appearance.languageAuto': '跟随系统',
 	'settings.appearance.languageHint': '切换后立即生效，无需重启。',
+	'settings.appearance.networkGroup': '网络',
+	'settings.appearance.networkBackground': '网络背景图',
+	'settings.appearance.networkBackgroundHint': '每 30 秒或重启时换一张随机壁纸。',
+	'settings.appearance.networkIcon': '构建图标',
+	'settings.appearance.networkIconHint': '所有构建统一使用这一个图标。',
+	'settings.on': '开',
+	'settings.clearSelection': '清除',
+	'settings.off': '关',
 	'settings.appearance.accentGroup': '配色',
 	'settings.appearance.languageGroup': '语言与区域',
 	'settings.appearance.layoutGroup': '界面',
@@ -152,6 +162,8 @@ const zh: Record<keyof typeof en, string> = {
 	'settings.layout.macosDesc': '原生质感分组列表与毛玻璃',
 	'settings.layout.spectrum2': 'Spectrum 2',
 	'settings.layout.spectrum2Desc': 'Adobe Spectrum 2 分层深度与清晰焦点',
+	'settings.layout.fluent2': 'Fluent 2',
+	'settings.layout.fluent2Desc': 'Windows 原生平静层级，三栏导航',
 
 	// settings — connection
 	'settings.connection.windows': 'Windows 集成',

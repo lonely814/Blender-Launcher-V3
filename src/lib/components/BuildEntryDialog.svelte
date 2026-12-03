@@ -3,21 +3,28 @@
 	import { fade, fly } from 'svelte/transition';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import * as api from '$lib/api';
-	import type { BuildInfoInput } from '$lib/types';
+	import type { Build, BuildInfoInput } from '$lib/types';;
 	import { locale, makeTranslator } from '$lib/i18n';
 
 	let {
 		path = '',
 		/** 编辑已有构建时传入，字段预填（原版 CustomBuildDialogWindow(path, old_build_info)）。 */
 		initial = null,
+		buildId = null,
+		build = null,
 		onClose = () => {},
-		onSaved = () => {}
+		onSaved = () => {},
 	}: {
 		path?: string;
 		initial?: Partial<BuildInfoInput> | null;
+		/** 编辑已有构建时传入；新建时为 null，此时不显示图片设置（构建还不存在）。 */
+		buildId?: string | null;
+		/** 当前构建，用于显示图标/背景缩略图；换图后由本组件本地更新。 */
+		build?: Build | null;
 		onClose?: () => void;
 		onSaved?: () => void;
-	} = $props();
+		/** 图片变更后回调（父组件刷新列表）。 */
+		} = $props();
 
 	// 这些字段是「初始值即终值」：对话框由父组件按 path 挂载/卸载，
 	// 打开期间 props 不会变，之后也不该被外部变化覆盖用户输入。
@@ -108,6 +115,7 @@
 	}
 
 	const folderLabel = $derived(path.split(/[\\/]/).slice(-2).join('/'));
+
 </script>
 
 <!-- 遮罩淡入、面板轻微上浮：150ms 足够表达「这是新出现的一层」，

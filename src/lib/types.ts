@@ -23,6 +23,8 @@ export interface Build {
 	is_frozen?: boolean;
 	/** 有新版本时指向那个版本的 id；Launch 按钮变成 Update。 */
 	update_build_id?: string | null;
+	/** 自定义图标（构建目录内的文件名）；null = 默认图标。 */
+	/** 该构建的自定义背景图（构建目录内的文件名）。 */
 }
 
 export interface BuildFilter {
@@ -98,7 +100,7 @@ export interface Settings {
 	launch_minimized_to_tray: boolean;
 	enable_new_builds_notifications: boolean;
 	/** 'classic' = 左侧竖排页签（原版）, 'wide' = 顶部页签 + 紧凑行, 'detail' = wide + 详情面板, 'card' = 深色卡片网格 */
-	layout: 'classic' | 'wide' | 'detail' | 'card' | 'macos' | 'spectrum2';
+	layout: 'classic' | 'wide' | 'detail' | 'card' | 'macos' | 'spectrum2' | 'fluent2';
 	/** 强调色板；只换 accent，不影响 success/danger/info。 */
 	accent: 'orange' | 'blue' | 'green' | 'purple' | 'rose';
 	proxy: ProxySettings;
@@ -106,7 +108,7 @@ export interface Settings {
 	language: string;
 	/** 是否已登记到 Windows「应用和功能」。 */
 	auto_register_winget: boolean;
-	/** Windows 11 Mica 背景材质。 */
+	/** 已废弃：旧配置的云母开关，保留字段兼容反序列化。 */
 	enable_mica: boolean;
 	/** 插件中央库（阶段 B）。默认关闭：接管会改写扩展目录结构。 */
 	enable_extension_central: boolean;
@@ -114,6 +116,10 @@ export interface Settings {
 	extension_central_dir: string | null;
 	/** 下载加速镜像。`null` = 直连官方。 */
 	download_mirror: DownloadMirror | null;
+	/** 网络背景图开关：t.alcy.cc 随机壁纸，30 秒或重启轮换。 */
+	enable_network_background: boolean;
+	/** 构建列表图标：4 选 1。 */
+	network_icon: 'white' | 'black' | 'orange' | 'default' | null;
 }
 
 /** 支持的下载镜像站。 */

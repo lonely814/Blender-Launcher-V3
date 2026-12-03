@@ -54,25 +54,25 @@
 
 	:root,
 	[data-theme='dark'] {
-		--surface-0: 27 27 27;
-		--surface-1: 35 35 35;
-		--surface-2: 40 40 40;
-		--surface-3: 43 43 43;
-		--surface-4: 66 66 66;
-		--surface-5: 78 78 78;
-		--surface-alt: 45 45 45;
+		--surface-0: 18 18 18;
+		--surface-1: 24 24 24;
+		--surface-2: 30 30 30;
+		--surface-3: 33 33 33;
+		--surface-4: 58 58 58;
+		--surface-5: 70 70 70;
+		--surface-alt: 35 35 35;
 
 		--accent: 232 163 61;
 		/* accent 作按钮底色时的文字色。白色在橙底上只有 2.16:1，
 		   所以深色主题用深色字（7.29:1）。 */
 		--accent-ink: 35 35 35;
-		--success: 89 143 76;
+		--success: 63 122 52;
 		--danger: 166 64 58;
 		--info: 63 110 158;
 
 		--ink-1: 220 220 220;
 		--ink-2: 168 168 168;
-		--ink-3: 122 122 122;
+		--ink-3: 150 150 150;
 
 		/* 右键菜单选中项底色。原版 QMenu::item::selected 是 #5076B2，
 		   与主题强调色无关——它是固定的蓝色选区，这里照抄。 */
@@ -105,7 +105,7 @@
 
 		--ink-1: 32 32 32;
 		--ink-2: 82 82 82;
-		--ink-3: 122 122 122;
+		--ink-3: 100 100 100;
 
 		/* 浅色主题下同色号作底色会看不清白字，压暗一档（4.5:1）。 */
 		--menu-select: 59 86 137;
@@ -181,24 +181,50 @@
 	}
 }
 
+/*
+ * 全局键盘焦点环：键盘操作时显示 2px accent 环。
+ * 输入框里重写的 outline-none 只取消默认 focus 环，
+ * 这里用 :focus-visible 重新给回，键盘用户不会没有焦点。
+ */
+:focus-visible {
+	outline: 2px solid rgb(var(--accent));
+	outline-offset: 1px;
+}
+
 @layer components {
 	/*
-	 * 应用外壳。默认给不透明底色（Mica 不可用时就是普通窗口）；
-	 * 系统支持 Mica 时由 [data-mica='on'] 切成半透明，让材质透出来。
-	 * 透明度取 0.72：再低会把正文对比度拖到 4.5:1 以下。
+	 * 应用外壳：纯色底。此前用半透明模拟 Mica，但 WebView 默认背景
+	 * 不透明、窗口也未启用 DWM 材质，实际只是把背景抬亮拉低对比度，
+	 * 故移除。与 DWM 在 shadow:true 下给的圆角对齐，避免四角露出底色。
 	 */
 	.app-shell {
 		background-color: rgb(var(--surface-1));
-		/* 与 DWM 在 shadow:true 下给的圆角对齐，避免四角露出底色。 */
 		border-radius: 8px;
 	}
+}
 
-	[data-mica='on'] .app-shell {
-		background-color: rgb(var(--surface-1) / 0.72);
-	}
+/* Network background: apply macOS style frosted glass to every panel.
+   Scoped to data-network-bg="on" so the old layouts are unchanged when off. */
+[data-network-bg='on'] .app-shell > :not([aria-hidden='true']) {
+	background-color: rgb(var(--surface-1) / 0.4);
+	backdrop-filter: blur(24px);
+	-webkit-backdrop-filter: blur(24px);
+}
+[data-network-bg='on'] .mica-surface {
+	background-color: rgb(var(--surface-2) / 0.5);
+	backdrop-filter: blur(16px);
+	-webkit-backdrop-filter: blur(16px);
+}
 
-	/* Mica 生效时，内部区块也要跟着半透明，否则整片不透明又把它盖住。 */
-	[data-mica='on'] .mica-surface {
-		background-color: rgb(var(--surface-2) / 0.55);
-	}
+[data-network-bg='on'] .app-shell :is(button, input, select, textarea, [role='button'], [class*='rounded']) {
+	background-color: rgb(var(--surface-2) / 0.35);
+	backdrop-filter: blur(18px);
+	-webkit-backdrop-filter: blur(18px);
+}
+/* Settings page: every boxed section/row/field becomes glass when the
+   network background is on, keeping the same visual language as lists. */
+[data-network-bg='on'] .settings-form :is(section, nav, div, ul, li, [class*='rounded'], [class*='border'], [class*='overflow-hidden']) {
+	background-color: rgb(var(--surface-2) / 0.35);
+	backdrop-filter: blur(18px);
+	-webkit-backdrop-filter: blur(18px);
 }

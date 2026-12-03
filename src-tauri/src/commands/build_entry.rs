@@ -490,7 +490,7 @@ fn synthesized_blinfo(build: &Build) -> BlinfoEntry {
         custom_name: build.label.clone().unwrap_or_default(),
         is_favorite: false,
         custom_executable: None,
-        is_frozen: false,
+        is_frozen: build.is_frozen,
     }
 }
 
@@ -612,6 +612,7 @@ fn write_blinfo(dir: &Path, input: &BuildInfoInput, executable: &str) -> std::io
         is_favorite: previous.as_ref().is_some_and(|old| old.is_favorite),
         custom_executable: Some(executable.to_string()),
         is_frozen: previous.as_ref().is_some_and(|old| old.is_frozen),
+        // 这个对话框不碰图片，原样沿用，否则改一次名称就把图标/背景清空。
     };
     write_blinfo_raw(dir, &entry)
 }

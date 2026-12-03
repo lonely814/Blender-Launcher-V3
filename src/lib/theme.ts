@@ -15,36 +15,6 @@ export type ResolvedTheme = 'dark' | 'light';
 export const themeMode = writable<ThemeMode>('dark');
 export const resolvedTheme = writable<ResolvedTheme>('dark');
 export const accentName = writable<Accent>('orange');
-/** Mica 是否实际生效（Win11 + 用户开启）。false 时外壳用不透明底色。 */
-export const micaActive = writable(false);
-
-/**
- * Mica 只在 Windows 11 22H2+ 由 DWM 提供。这里做能力探测：
- * UA 里的 Windows 版本不可靠（WebView2 会冻结 UA），改用
- * CSS.supports + 平台判断的组合，失败就当作不支持（回退纯色）。
- */
-export function detectMicaSupport(): boolean {
-	if (typeof navigator === 'undefined') return false;
-	const platform = (navigator as Navigator & { userAgentData?: { platform?: string } })
-		.userAgentData?.platform ?? navigator.platform ?? '';
-	if (!/win/i.test(platform)) return false;
-	// Win11 的 UA 仍显示 "Windows NT 10.0"，靠 UA-CH 的 platformVersion 更准。
-	const version = (navigator as Navigator & { userAgentData?: { platformVersion?: string } })
-		.userAgentData?.platformVersion;
-	if (version) return Number.parseInt(version, 10) >= 13;
-	// 拿不到 platformVersion 时保守认为可用（DWM 不支持会静默忽略，只是没有材质）。
-	return true;
-}
-
-/** 开关 Mica：写 data-mica 并同步 store。 */
-export function setMica(enabled: boolean): void {
-	const active = enabled && detectMicaSupport();
-	micaActive.set(active);
-	if (typeof document !== 'undefined') {
-		document.documentElement.dataset.mica = active ? 'on' : 'off';
-	}
-}
-
 const media =
 	typeof window !== 'undefined' ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 

@@ -1,4 +1,5 @@
 pub mod app_update;
+pub mod network_image;
 pub mod build_entry;
 pub mod builds;
 pub mod downloads;

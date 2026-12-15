@@ -1,10 +1,16 @@
 use crate::error::AppError;
-use crate::models::{Build, CleanupResult, LibraryStats};
+use crate::models::{Build, BuildBranch, BuildFork, CleanupResult, LibraryStats};
 use crate::service::library::{LibraryManager, LIBRARY_URL_PREFIX, LOCAL_URL_PREFIX};
 use crate::service::scraper::archive_stem;
 use crate::state::AppState;
 use std::collections::HashMap;
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
 use tauri::{Emitter, State};
+
+/// 目录大小缓存的有效期。安装/删除都会触发 `rescan` 清缓存，
+/// 这里只是兜住「用户在外面手工删了文件」这种无法感知的情况。
+const SIZE_CACHE_TTL: Duration = Duration::from_secs(60);
 
 /// 扫描库文件夹，检测已安装版本并合并进缓存 (docs/01 §3.4)。
 #[tauri::command]
@@ -96,6 +102,8 @@ pub(crate) async fn rescan(state: &AppState, app_handle: &tauri::AppHandle) -> R
     }
 
     *state.builds.lock().unwrap() = builds;
+    // 目录内容刚刚被重新盘点，之前缓存的字节数可能已经过时。
+    state.library_sizes.lock().unwrap().clear();
     mark_updates(state);
     sync_blinfo_favorites(state);
     state.persist_builds();
@@ -210,15 +218,64 @@ pub async fn remove_build(
         build.install_path = None;
     }
     drop(builds);
+    state.library_sizes.lock().unwrap().remove(&install_path);
     state.persist_builds();
     Ok(())
 }
 
 /// 获取库统计信息 (docs/01 §3.4)。
+///
+/// 两次性能修正：
+/// 1. 不在持有 `builds` 锁时遍历磁盘。`dir_size` 实测 32.6 GB / 108,892
+///    文件要 1.6 s，持锁期间 `get_builds`/启动/下载全都会被这个统计卡住。
+/// 2. 遍历放 `spawn_blocking` 并按目录缓存结果。统计本来就是「看一眼」，
+///    没必要每次点开设置页都把 10 万个文件的元数据重新读一遍。
 #[tauri::command]
 pub async fn get_library_stats(state: State<'_, AppState>) -> Result<LibraryStats, String> {
-    let builds = state.builds.lock().unwrap();
-    let installed: Vec<&Build> = builds.iter().filter(|b| b.is_installed).collect();
+    // 只在锁内做内存遍历，把需要的字段抄出来就放锁。
+    let (installed, corrupt_dirs) = {
+        let builds = state.builds.lock().unwrap();
+        // (目录, 分支, fork, id, 是否本地孤立条目)
+        let installed: Vec<(PathBuf, BuildBranch, BuildFork, String, bool)> = builds
+            .iter()
+            .filter(|build| build.is_installed)
+            .map(|build| {
+                (
+                    build.install_path.clone().unwrap_or_default(),
+                    build.branch,
+                    build.fork,
+                    build.id.clone(),
+                    build.url.starts_with(LOCAL_URL_PREFIX),
+                )
+            })
+            .collect();
+        let corrupt = state.library_corrupt_dirs.lock().unwrap().clone();
+        (installed, corrupt)
+    };
+
+    let cache = std::sync::Arc::clone(&state.library_sizes);
+    let paths: Vec<PathBuf> = installed.iter().map(|(path, ..)| path.clone()).collect();
+    let sizes = tokio::task::spawn_blocking(move || {
+        let mut sizes = HashMap::with_capacity(paths.len());
+        let mut cache = cache.lock().unwrap();
+        for path in paths {
+            if path.as_os_str().is_empty() {
+                continue;
+            }
+            if let Some((bytes, at)) = cache.get(&path) {
+                if at.elapsed() < SIZE_CACHE_TTL {
+                    sizes.insert(path, *bytes);
+                    continue;
+                }
+            }
+            let bytes = LibraryManager::dir_size(&path);
+            cache.insert(path.clone(), (bytes, Instant::now()));
+            sizes.insert(path, bytes);
+        }
+        sizes
+    })
+    .await
+    .map_err(|err| err.to_string())?;
 
     let mut stats = LibraryStats {
         total_builds: installed.len(),
@@ -226,20 +283,16 @@ pub async fn get_library_stats(state: State<'_, AppState>) -> Result<LibraryStat
         by_branch: HashMap::new(),
         by_fork: HashMap::new(),
         orphaned_builds: Vec::new(),
-        corrupt_dirs: Vec::new(),
+        corrupt_dirs,
     };
-
-    for build in installed {
-        if let Some(path) = build.install_path.as_ref() {
-            stats.total_size_bytes += LibraryManager::dir_size(path);
-        }
-        *stats.by_branch.entry(build.branch).or_default() += 1;
-        *stats.by_fork.entry(build.fork).or_default() += 1;
-        if build.url.starts_with(LOCAL_URL_PREFIX) {
-            stats.orphaned_builds.push(build.id.clone());
+    for (path, branch, fork, id, orphaned) in installed {
+        stats.total_size_bytes += sizes.get(&path).copied().unwrap_or(0);
+        *stats.by_branch.entry(branch).or_default() += 1;
+        *stats.by_fork.entry(fork).or_default() += 1;
+        if orphaned {
+            stats.orphaned_builds.push(id);
         }
     }
-    stats.corrupt_dirs = state.library_corrupt_dirs.lock().unwrap().clone();
     Ok(stats)
 }
 

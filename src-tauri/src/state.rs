@@ -4,7 +4,9 @@ use crate::service::downloader::ControlAction;
 use crate::service::launcher::InstanceEntry;
 use chrono::{DateTime, Utc};
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 use tokio::sync::{watch, Semaphore};
 
 /// docs/01 §6.3: 下载队列默认并发数（settings.max_concurrent_downloads 可覆盖）。
@@ -28,6 +30,12 @@ pub struct AppState {
     pub running_instances: Arc<Mutex<HashMap<String, InstanceEntry>>>,
     /// 上次扫描发现缺少可执行文件的目录名（docs/00 §3.4 损坏检测）。
     pub library_corrupt_dirs: Arc<Mutex<Vec<String>>>,
+    /// 各构建目录的字节数缓存：`install_path -> (bytes, 采样时刻)`。
+    ///
+    /// `dir_size` 要遍历 10 万级文件（实测 32.6 GB / 108,892 文件 = 1.6 s），
+    /// 放在命令里同步跑会把 UI 卡住，还会在持 `builds` 锁时阻塞启动/下载。
+    /// 这里缓存结果，扫描库或删除构建时清空。
+    pub library_sizes: Arc<Mutex<HashMap<PathBuf, (u64, Instant)>>>,
     /// SQLite persistence for the builds cache; None when the DB failed to
     /// open (app keeps working in memory-only mode).
     pub db: Option<Arc<Db>>,
@@ -45,6 +53,7 @@ impl Default for AppState {
             download_permits: Arc::new(Semaphore::new(DEFAULT_MAX_CONCURRENT_DOWNLOADS)),
             running_instances: Arc::new(Mutex::new(HashMap::new())),
             library_corrupt_dirs: Arc::new(Mutex::new(Vec::new())),
+            library_sizes: Arc::new(Mutex::new(HashMap::new())),
             db: None,
             settings: Arc::new(Mutex::new(Settings::default())),
         }

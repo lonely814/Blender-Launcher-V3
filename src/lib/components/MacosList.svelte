@@ -73,7 +73,7 @@
 	}
 </script>
 
-<div class="min-h-0 flex-1 overflow-y-auto bg-surface-1/40 p-4 backdrop-blur-xl">
+<div class="min-h-0 flex-1 overflow-y-auto bg-surface-1/40 p-4">
 	{#if rows.length === 0}
 		<div class="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
 			<svg
@@ -104,7 +104,7 @@
 			{#each rows as row (row.build.id)}
 				{@const isSelected = selected.has(row.build.id)}
 				<div
-					class="group relative flex items-center gap-3 overflow-hidden rounded-xl border px-3.5 py-2.5 shadow-sm backdrop-blur-md transition-all duration-150
+					class="group relative flex items-center gap-3 overflow-hidden rounded-xl border px-3.5 py-2.5 shadow-sm transition-all duration-150
 						{isSelected
 						? 'border-transparent bg-menu-select text-white shadow-md'
 						: 'border-surface-4/50 bg-surface-2/75 hover:border-surface-5/70 hover:bg-surface-3/80'}"

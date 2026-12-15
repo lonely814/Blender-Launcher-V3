@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { buildsLoading, buildsRefreshedAt, startRefresh, checkLibrary } from '$lib/stores';
+	import { buildsLoading, buildsRefreshing, buildsRefreshedAt, startRefresh, checkLibrary } from '$lib/stores';
 	import { formatClock } from '$lib/format';
 	import { locale, makeTranslator } from '$lib/i18n';
 
@@ -13,7 +13,7 @@
 	class="mica-surface flex shrink-0 items-center justify-between border-t border-surface-4 bg-surface-2 px-3 py-1.5 text-sm text-ink-2"
 >
 	<div class="flex items-center gap-2">
-		{#if $buildsLoading}
+		{#if $buildsLoading || $buildsRefreshing}
 			<span class="text-accent">{tr('status.checking')}</span>
 		{:else}
 			<button class="font-medium text-ink-1 hover:text-white" onclick={startRefresh}>

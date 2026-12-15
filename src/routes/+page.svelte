@@ -155,9 +155,12 @@
 		extBuildId = newest.id;
 	});
 
-	// 切换版本后自动扫描一次。扫描是纯读文件，几毫秒，可以自动做；
-	// 启用状态探测要起 Blender 进程，必须用户点按钮。
+	// 只在插件页扫描。之前无条件执行：应用一启动就会遍历已装构建的
+	// 扩展目录（实测冷缓存 849 ms、174 个扩展 + 142 个旧式 addon），
+	// 而用户根本还没打开插件页。切到插件页时 effect 因 tab 变化重新运行。
+	// 启用状态探测要起 Blender 进程，仍然只能用户点按钮。
 	$effect(() => {
+		if (tab !== 'extensions') return;
 		const id = extBuildId;
 		if (!id) return;
 		void loadExtensions(id);
@@ -479,35 +482,46 @@
 		})
 	);
 
-	function compare(a: Build, b: Build): number {
-		if (sortKey === 'version') {
+	/** 排序用的预处理键：避免比较函数在每个 build 上重复 split/parse。 */
+	type SortKey = { version: number[]; branch: string; date: number };
+
+	function sortKeyOf(build: Build): SortKey {
+		return {
 			// 版本号按数字段比较，"4.10" 才能排在 "4.9" 后面。
-			const left = a.version.split(/[.+-]/).map((part) => Number.parseInt(part, 10) || 0);
-			const right = b.version.split(/[.+-]/).map((part) => Number.parseInt(part, 10) || 0);
-			for (let i = 0; i < Math.max(left.length, right.length); i += 1) {
-				const diff = (left[i] ?? 0) - (right[i] ?? 0);
-				if (diff !== 0) return diff;
-			}
-			return Date.parse(a.release_date) - Date.parse(b.release_date);
-		}
-		if (sortKey === 'branch') return a.branch.localeCompare(b.branch);
-		return Date.parse(a.release_date) - Date.parse(b.release_date);
+			version: build.version.split(/[.+-]/).map((part) => Number.parseInt(part, 10) || 0),
+			branch: build.branch,
+			date: Date.parse(build.release_date)
+		};
 	}
 
-	const rows = $derived(
-		filtered
-			.map<BuildRow>((build) => ({
-				build,
-				action: build.is_installed
-					? (instancesByBuild.get(build.id) ?? 0) > 0
-						? ('running' as const)
-						: ('launch' as const)
-					: ('download' as const),
-				instances: instancesByBuild.get(build.id) ?? 0
-			}))
-			// 原版默认按时间倒序（最新在前）。
-			.sort((a, b) => (sortAsc ? compare(a.build, b.build) : compare(b.build, a.build)))
-	);
+	const rows = $derived.by(() => {
+		// 键只算一次。之前 compare 在每次比较里重新 split/Date.parse，
+		// 167 行排序要跑约 1,300 次比较，等于把同样的字符串解析上千遍。
+		const keyed = filtered.map((build) => ({ build, key: sortKeyOf(build) }));
+		const sign = sortAsc ? 1 : -1;
+		keyed.sort((a, b) => sign * compareKeys(a.key, b.key, sortKey));
+		return keyed.map<BuildRow>(({ build }) => ({
+			build,
+			action: build.is_installed
+				? (instancesByBuild.get(build.id) ?? 0) > 0
+					? ('running' as const)
+					: ('launch' as const)
+				: ('download' as const),
+			instances: instancesByBuild.get(build.id) ?? 0
+		}));
+	});
+
+	function compareKeys(a: SortKey, b: SortKey, key: 'version' | 'branch' | 'date'): number {
+		if (key === 'version') {
+			for (let i = 0; i < Math.max(a.version.length, b.version.length); i += 1) {
+				const diff = (a.version[i] ?? 0) - (b.version[i] ?? 0);
+				if (diff !== 0) return diff;
+			}
+			return a.date - b.date;
+		}
+		if (key === 'branch') return a.branch.localeCompare(b.branch);
+		return a.date - b.date;
+	}
 
 	const railItems = $derived(
 		subTabs.map((item) => ({
@@ -942,10 +956,19 @@
 	// 网络背景：开启后每 30 秒换一张；关闭时清空并停定时器。
 	let backgroundSrc = $state<string | null>(null);
 	let backgroundTimer: ReturnType<typeof setInterval> | null = null;
+	/** 当前壁纸的 blob URL，换图时回收，避免每 30 秒泄漏约 1 MB。 */
+	let backgroundObjectUrl: string | null = null;
 
 	async function rotateBackground(): Promise<void> {
+		// 窗口隐藏（最小化到托盘）时不换图：没人看得见，
+		// 却要下载、落盘、重绘整层模糊。恢复可见后定时器下一拍自然补上。
+		if (document.visibilityState === 'hidden') return;
 		try {
-			backgroundSrc = await api.getNetworkBackground();
+			const bytes = await api.getNetworkBackground();
+			const url = URL.createObjectURL(new Blob([bytes], { type: 'image/webp' }));
+			if (backgroundObjectUrl) URL.revokeObjectURL(backgroundObjectUrl);
+			backgroundObjectUrl = url;
+			backgroundSrc = url;
 		} catch {
 			// 断网时保留上一张；首次失败则保持纯色背景。
 		}
@@ -959,6 +982,10 @@
 		}
 		if (!enabled) {
 			backgroundSrc = null;
+			if (backgroundObjectUrl) {
+				URL.revokeObjectURL(backgroundObjectUrl);
+				backgroundObjectUrl = null;
+			}
 			return;
 		}
 		void rotateBackground();
@@ -966,6 +993,10 @@
 		return () => {
 			if (backgroundTimer !== null) clearInterval(backgroundTimer);
 			backgroundTimer = null;
+			if (backgroundObjectUrl) {
+				URL.revokeObjectURL(backgroundObjectUrl);
+				backgroundObjectUrl = null;
+			}
 		};
 	});
 
@@ -1108,7 +1139,7 @@
 		{:else if macosMode}
 			<!-- macOS 原生感：分组圆角列表 + 毛玻璃背景 + 窗口信号灯。 -->
 			<div class="flex min-w-0 flex-1 flex-col">
-				<div class="border-b border-surface-4 bg-surface-2/80 px-3 py-2 text-[13px] font-semibold text-ink-1 backdrop-blur-xl">Blender Launcher</div>
+				<div class="border-b border-surface-4 bg-surface-2/80 px-3 py-2 text-[13px] font-semibold text-ink-1">Blender Launcher</div>
 				<SortControl {sortKey} {sortAsc} onSort={handleSort} />
 				<MacosList
 					{rows}

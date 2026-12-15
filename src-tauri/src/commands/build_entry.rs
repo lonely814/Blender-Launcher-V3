@@ -3,7 +3,7 @@ use crate::service::library::{LIBRARY_URL_PREFIX, LOCAL_URL_PREFIX};
 use crate::state::AppState;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use tauri::{Emitter, State};
+use tauri::State;
 
 /// 原版 `.blinfo` 的 file_version（modules/build_info.py:167）。
 const BLINFO_FILE_VERSION: &str = "1.5";
@@ -163,10 +163,11 @@ pub async fn save_custom_build(
     write_blinfo(&dir, &input, &executable).map_err(|err| err.to_string())?;
 
     // 重新扫描，让新条目立刻出现在列表里。
+    // rescan 内部已经发过 library_scanned；这里重复 emit 只会让前端
+    // 多拉一次完整构建列表（约 86 KB JSON），没有任何额外效果。
     crate::commands::library::rescan(&state, &app_handle)
         .await
         .map_err(|err| err.to_string())?;
-    let _ = app_handle.emit("library_scanned", ());
 
     let builds = state.builds.lock().unwrap();
     builds

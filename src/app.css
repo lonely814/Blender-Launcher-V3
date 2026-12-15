@@ -205,26 +205,31 @@
 
 /* Network background: apply macOS style frosted glass to every panel.
    Scoped to data-network-bg="on" so the old layouts are unchanged when off. */
-[data-network-bg='on'] .app-shell > :not([aria-hidden='true']) {
+/*
+ * 顶层三块（标题栏 / 内容区 / 状态栏）同样只叠色不模糊。
+ * 它们覆盖整个窗口，每一块再 backdrop-filter 一次，就是每帧三次
+ * 全窗口离屏模糊；而它们背后的壁纸已被 -z-10 覆盖层模糊过，
+ * 再糊一次不会改变任何像素，只烧 GPU。
+ */
+[data-network-bg='on'].app-shell > :not([aria-hidden='true']) {
 	background-color: rgb(var(--surface-1) / 0.4);
-	backdrop-filter: blur(24px);
-	-webkit-backdrop-filter: blur(24px);
 }
 [data-network-bg='on'] .mica-surface {
 	background-color: rgb(var(--surface-2) / 0.5);
-	backdrop-filter: blur(16px);
-	-webkit-backdrop-filter: blur(16px);
 }
 
-[data-network-bg='on'] .app-shell :is(button, input, select, textarea, [role='button'], [class*='rounded']) {
+/*
+ * 实体只做半透明叠色，不再各自 backdrop-filter。
+ *
+ * 壁纸上方那一层（+page.svelte 的 -z-10 覆盖层）已经用 blur(2xl) 模糊了
+ * 背景；每个行/按钮/设置块再来一次 blur(18px)，视觉上看不出区别，
+ * 却让 167 行的列表每帧多出 167 次离屏模糊合成——滚动时的主要开销。
+ */
+[data-network-bg='on'].app-shell :is(button, input, select, textarea, [role='button'], [class*='rounded']) {
 	background-color: rgb(var(--surface-2) / 0.35);
-	backdrop-filter: blur(18px);
-	-webkit-backdrop-filter: blur(18px);
 }
 /* Settings page: every boxed section/row/field becomes glass when the
    network background is on, keeping the same visual language as lists. */
 [data-network-bg='on'] .settings-form :is(section, nav, div, ul, li, [class*='rounded'], [class*='border'], [class*='overflow-hidden']) {
 	background-color: rgb(var(--surface-2) / 0.35);
-	backdrop-filter: blur(18px);
-	-webkit-backdrop-filter: blur(18px);
 }

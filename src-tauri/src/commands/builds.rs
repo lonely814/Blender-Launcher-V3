@@ -2,7 +2,7 @@ use crate::models::{Build, BuildBranch, BuildFork, Settings};
 use crate::service::Scraper;
 use crate::state::AppState;
 use chrono::Utc;
-use tauri::{Emitter, State};
+use tauri::{Emitter, Manager, State};
 
 /// 官方四源并发 + 按 settings 可选的 fork 源（docs/01 §2.4 开关）。
 /// 单源失败只记日志，不阻塞其它来源。
@@ -73,11 +73,7 @@ pub struct BuildFilter {
     pub installed_only: Option<bool>,
 }
 
-/// Scrapes remote builds into the cache when it is empty or older than the
-/// TTL. A failed scrape still records the attempt, so a dead network does
-/// not retry on every `get_builds` call.
-async fn ensure_builds_cache(state: &AppState) {
-    // 自动检查关闭时只要缓存非空就直接用，不再按 TTL 重爬。
+fn cache_needs_refresh(state: &AppState) -> bool {
     let (auto_check, interval_hours) = {
         let settings = state.settings.lock().unwrap();
         (
@@ -85,75 +81,119 @@ async fn ensure_builds_cache(state: &AppState) {
             settings.update_check_interval_hours.max(1),
         )
     };
-    let stale = {
-        let last = state.builds_last_refresh.lock().unwrap();
-        match *last {
-            Some(at) => {
-                if !auto_check {
-                    false
-                } else {
-                    Utc::now() - at >= chrono::Duration::hours(interval_hours as i64)
-                }
-            }
-            // 从未检查过：即使关了自动检查也要至少拉一次，
-            // 否则列表永远是空的。
-            None => true,
-        }
-    };
-    if !stale {
-        return;
+    let last = *state.builds_last_refresh.lock().unwrap();
+    match last {
+        // 自动检查关闭时只要缓存非空就直接用，不再按 TTL 重爬。
+        Some(at) => auto_check && Utc::now() - at >= chrono::Duration::hours(interval_hours as i64),
+        // 从未检查过：即使关了自动检查也要至少拉一次，否则列表永远是空的。
+        None => true,
     }
-    {
-        let mut refreshing = state.builds_refreshing.lock().unwrap();
-        if *refreshing {
-            return; // another scrape is already running; serve the cache
-        }
-        *refreshing = true;
-    }
+}
 
-    let result = {
-        let settings = state.settings.lock().unwrap().clone();
-        scrape_sources(&settings).await
-    };
-    {
-        let mut refreshing = state.builds_refreshing.lock().unwrap();
-        *refreshing = false;
+/// 抢占刷新权。已有爬取在跑时返回 false，调用方直接服务旧缓存。
+fn claim_refresh(state: &AppState) -> bool {
+    let mut refreshing = state.builds_refreshing.lock().unwrap();
+    if *refreshing {
+        return false;
     }
-    if result.is_empty() && !state.builds.lock().unwrap().is_empty() {
+    *refreshing = true;
+    true
+}
+
+/// 把爬取结果合并进缓存。
+///
+/// 顺序不能变：新爬到的远程条目 `is_installed` 全是 false，必须先覆盖、
+/// 再由 `rescan` 从磁盘把安装标记打回去，否则每次自动刷新后「库」页
+/// 都会整页变空，直到用户手动点一次扫描。
+async fn apply_scraped(
+    app_handle: &tauri::AppHandle,
+    state: &AppState,
+    scraped: Vec<Build>,
+) -> bool {
+    if scraped.is_empty() {
         // 全部来源失败时保留旧缓存：一次网络故障不应清空列表，
         // 也不应把空列表写进 SQLite（docs/01 §6.1 缓存语义）。
         tracing::warn!("scrape returned no builds; keeping existing cache");
-    } else {
-        // 保留本地合成条目，避免整表替换把已安装版本丢掉。
-        let locals: Vec<Build> = state
-            .builds
-            .lock()
-            .unwrap()
-            .iter()
-            .filter(|build| {
-                build.url.starts_with(crate::service::library::LOCAL_URL_PREFIX)
-                    || build.url.starts_with(crate::service::library::LIBRARY_URL_PREFIX)
-            })
-            .cloned()
-            .collect();
-        {
-            let mut builds = state.builds.lock().unwrap();
-            *builds = result;
-            builds.extend(locals);
-        }
-        crate::commands::library::mark_updates(state);
-        state.persist_builds();
+        *state.builds_last_refresh.lock().unwrap() = Some(Utc::now());
+        return false;
+    }
+
+    // 保留本地合成条目，避免整表替换把已安装版本丢掉。
+    let locals: Vec<Build> = state
+        .builds
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|build| {
+            build.url.starts_with(crate::service::library::LOCAL_URL_PREFIX)
+                || build.url.starts_with(crate::service::library::LIBRARY_URL_PREFIX)
+        })
+        .cloned()
+        .collect();
+    {
+        let mut builds = state.builds.lock().unwrap();
+        *builds = scraped;
+        builds.extend(locals);
+    }
+
+    // `rescan` 内部会重新打安装标记并落库，这里不再重复写一次 SQLite。
+    if let Err(err) = crate::commands::library::rescan(state, app_handle).await {
+        tracing::warn!(error = %err, "rescan after refresh failed");
     }
     *state.builds_last_refresh.lock().unwrap() = Some(Utc::now());
+    true
+}
+
+/// 抢到刷新权之后的实际工作：爬取、合并、释放锁。
+///
+/// 无论成功失败都发 `builds_updated`：前端用它清掉「检查中」状态并回读
+/// 缓存。全部来源失败时列表未变，回读只是 86 KB 的本地数据，代价可以忽略。
+async fn run_refresh(app_handle: &tauri::AppHandle, state: &AppState) -> bool {
+    let settings = state.settings.lock().unwrap().clone();
+    let scraped = scrape_sources(&settings).await;
+    *state.builds_refreshing.lock().unwrap() = false;
+    let applied = apply_scraped(app_handle, state, scraped).await;
+    if let Err(err) = app_handle.emit("builds_updated", ()) {
+        tracing::warn!(error = %err, "failed to emit builds_updated");
+    }
+    applied
+}
+
+/// 串行化的刷新：抢到刷新权才爬，结束时一定释放。
+/// 返回 false 表示这次调用没有真正合并（已有一轮在跑，或全部来源失败）。
+async fn refresh_cache(app_handle: &tauri::AppHandle, state: &AppState) -> bool {
+    if !claim_refresh(state) {
+        return false;
+    }
+    run_refresh(app_handle, state).await
 }
 
 /// 获取所有版本 (缓存 + 按需刷新)
+///
+/// 缓存非空时**立刻返回**，过期刷新丢到后台：首帧不该为一次 2–3 秒的
+/// 网络爬取买单。刷新完成后 `apply_scraped` 会发 `builds_updated`，
+/// 前端已经监听它并重新拉取。只有冷启动（缓存为空）才同步等待，
+/// 否则首次打开会看到一个空列表。
 #[tauri::command]
 pub async fn get_builds(
     filter: Option<BuildFilter>,
+    app_handle: tauri::AppHandle,
     state: State<'_, AppState>,
 ) -> Result<Vec<Build>, String> {
-    ensure_builds_cache(&state).await;
+    if cache_needs_refresh(&state) {
+        if state.builds.lock().unwrap().is_empty() {
+            // 冷启动没有缓存可服务，只能同步等一次（否则首屏是空列表）。
+            refresh_cache(&app_handle, &state).await;
+        } else if claim_refresh(&state) {
+            // 有缓存就立刻返回。先抢刷新权再 spawn：并发的 get_builds
+            // 不会各自起一个爬取任务，只有一个会真正发请求。
+            let handle = app_handle.clone();
+            tauri::async_runtime::spawn(async move {
+                let state = handle.state::<AppState>();
+                run_refresh(&handle, &state).await;
+            });
+        }
+    }
 
     let builds = state.builds.lock().unwrap().clone();
 
@@ -287,57 +327,19 @@ pub async fn get_last_check(state: State<'_, AppState>) -> Result<Option<String>
         .map(|at| at.to_rfc3339()))
 }
 
-/// 强制刷新版本列表 (重新爬取)，完成后发 `builds_updated` 事件。
+/// 强制刷新版本列表 (重新爬取)，立即返回，完成后发 `builds_updated` 事件。
 #[tauri::command]
 pub async fn refresh_builds(
     app_handle: tauri::AppHandle,
-    state: State<'_, AppState>,
+    _state: State<'_, AppState>,
 ) -> Result<(), String> {
     use tauri::Manager;
-    let handle = app_handle.clone();
-
     // docs/01 §3.1: 立即返回，后台爬取，完成后推送事件。
-    let settings = state.settings.lock().unwrap().clone();
+    let handle = app_handle.clone();
     tokio::spawn(async move {
-        let builds_list = scrape_sources(&settings).await;
-        if builds_list.is_empty() {
-            // 全部来源失败时保留旧缓存，不发 builds_updated（列表未变化）。
-            tracing::warn!("refresh returned no builds; keeping existing cache");
-            let state = handle.state::<AppState>();
-            *state.builds_last_refresh.lock().unwrap() = Some(Utc::now());
-            return;
-        }
-
         let state = handle.state::<AppState>();
-        // 新列表只含远程条目：先保留本地合成条目，再用磁盘扫描恢复
-        // is_installed / install_path，否则刷新一次已安装版本就全消失。
-        let locals: Vec<Build> = state
-            .builds
-            .lock()
-            .unwrap()
-            .iter()
-            .filter(|build| {
-                build.url.starts_with(crate::service::library::LOCAL_URL_PREFIX)
-                    || build.url.starts_with(crate::service::library::LIBRARY_URL_PREFIX)
-            })
-            .cloned()
-            .collect();
-        {
-            let mut builds = state.builds.lock().unwrap();
-            *builds = builds_list;
-            builds.extend(locals);
-        }
-        if let Err(err) = crate::commands::library::rescan(&state, &handle).await {
-            tracing::warn!(error = %err, "rescan after refresh failed");
-        }
-        state.persist_builds();
-
-        if let Err(err) = handle.emit("builds_updated", ()) {
-            tracing::warn!(error = %err, "failed to emit builds_updated");
-        }
-        *state.builds_last_refresh.lock().unwrap() = Some(Utc::now());
+        refresh_cache(&handle, &state).await;
     });
-
     Ok(())
 }
 

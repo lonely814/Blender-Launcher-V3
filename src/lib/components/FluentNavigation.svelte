@@ -209,7 +209,7 @@
 
 	<!-- 右：Fluent 详情面板（可折叠） -->
 	{#if detailOpen}
-		<div class="w-[280px] shrink-0 border-l border-surface-4 bg-surface-2/70 backdrop-blur-xl">
+		<div class="w-[280px] shrink-0 border-l border-surface-4 bg-surface-2/70">
 			<DetailPanel
 				build={focusBuild}
 				selectedCount={selected.size}

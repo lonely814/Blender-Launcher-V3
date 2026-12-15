@@ -62,7 +62,7 @@
 </script>
 
 <!-- 原版无系统标题栏：自绘 32px 标题栏（拖拽区 + 窗口按钮） -->
-<header class="shrink-0 select-none {macosMode ? 'bg-surface-2/80 backdrop-blur-xl' : 'bg-surface-1'}">
+<header class="shrink-0 select-none {macosMode ? 'bg-surface-2/80' : 'bg-surface-1'}">
 	<div class="flex h-8 items-center" data-tauri-drag-region role="toolbar" tabindex="-1">
 		<button
 			class="ml-1 flex h-6 w-6 items-center justify-center rounded-sm2 text-ink-2 transition hover:bg-surface-4 hover:text-ink-1"

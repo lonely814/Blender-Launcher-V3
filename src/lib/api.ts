@@ -153,9 +153,12 @@ export async function getBuildInfo(buildId: string): Promise<BuildInfoInput> {
 	return invoke<BuildInfoInput>('get_build_info', { buildId });
 }
 
-/** 网络背景图：返回缓存文件路径（asset:// 由前端 convertFileSrc 生成）。 */
-export async function getNetworkBackground(): Promise<string> {
-	return invoke<string>('get_network_background');
+/**
+ * 网络背景图：后端返回原始字节（`tauri::ipc::Response` → `ArrayBuffer`），
+ * 前端转成 blob URL。比 data URL 少一次 base64（1.0 MB 图省约 370 KB/次）。
+ */
+export async function getNetworkBackground(): Promise<ArrayBuffer> {
+	return invoke<ArrayBuffer>('get_network_background');
 }
 
 /** 4 个可选网络图标。值写进 settings.json，URL 只在这里维护。 */

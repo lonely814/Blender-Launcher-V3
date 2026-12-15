@@ -19,49 +19,91 @@ export const favoriteIds: Writable<Set<string>> = writable(new Set());
 export const quickLaunchIds: Writable<Set<string>> = writable(new Set());
 export const appError: Writable<string | null> = writable(null);
 export const buildsRefreshedAt: Writable<Date | null> = writable(null);
+/** 后台爬取进行中。`refresh_builds` 立即返回，只能靠事件收尾。 */
+export const buildsRefreshing: Writable<boolean> = writable(false);
 /** 托盘等外部来源请求切换主 Tab，页面消费后置空。 */
 export const requestedTab: Writable<string | null> = writable(null);
 
 let initialized = false;
 const unlisteners: UnlistenFn[] = [];
 
-/** 拉取 builds（可带过滤），TTL 缓存在后端。 */
-export async function reloadBuilds(filter = null): Promise<void> {
-	buildsLoading.set(true);
-	try {
-		builds.set(await api.getBuilds(filter));
-		appError.set(null);
-	} catch (err) {
-		appError.set(String(err));
-	} finally {
-		buildsLoading.set(false);
+/**
+ * 拉取 builds（可带过滤），TTL 缓存在后端。
+ *
+ * 单飞：`builds_updated` 与 `library_scanned` 常常前后脚到达，
+ * `checkLibrary` 自己也会显式再拉一次。并发触发时共用同一个请求，
+ * 既省一次 86 KB 的 IPC/JSON 解析，也避免后到的旧响应覆盖新状态。
+ */
+let buildsInFlight: Promise<void> | null = null;
+let buildsReloadQueued = false;
+
+export function reloadBuilds(filter = null): Promise<void> {
+	if (buildsInFlight) {
+		// 请求在途时又来了新事件（`builds_updated` 紧跟启动时的那次拉取）：
+		// 直接复用在途请求会让界面停在旧数据上，所以补一次尾随刷新。
+		buildsReloadQueued = true;
+		return buildsInFlight;
 	}
+	buildsLoading.set(true);
+	buildsInFlight = (async () => {
+		try {
+			builds.set(await api.getBuilds(filter));
+			appError.set(null);
+		} catch (err) {
+			appError.set(String(err));
+		} finally {
+			buildsLoading.set(false);
+			buildsInFlight = null;
+		}
+	})();
+	const run = buildsInFlight;
+	return run.then(() => {
+		if (buildsReloadQueued) {
+			buildsReloadQueued = false;
+			return reloadBuilds(filter);
+		}
+	});
 }
 
-/** 强制重爬（顶栏/状态栏 "Check"）。 */
+/**
+ * 强制重爬（顶栏/状态栏 "Check"）。
+ *
+ * `refresh_builds` 现在是「立即返回 + 后台爬取」，列表和最后检查时间
+ * 都由 `builds_updated` 事件驱动，这里只负责发起请求。
+ */
 export async function startRefresh(): Promise<void> {
-	buildsLoading.set(true);
+	buildsRefreshing.set(true);
 	try {
 		await api.refreshBuilds();
-		await reloadBuilds();
-		buildsRefreshedAt.set(new Date());
 	} catch (err) {
+		buildsRefreshing.set(false);
 		appError.set(String(err));
-	} finally {
-		buildsLoading.set(false);
 	}
 }
 
-/** 重新扫描本地库目录，把已安装状态合并进来。 */
+/** 用后端的落盘时间刷新「上次检查」显示（重启后仍准确）。 */
+async function syncLastCheck(): Promise<void> {
+	try {
+		const at = await api.getLastCheck();
+		buildsRefreshedAt.set(at ? new Date(at) : null);
+	} catch {
+		// 读取失败保留旧显示，不打扰用户。
+	}
+}
+
+/**
+ * 重新扫描本地库目录，把已安装状态合并进来。
+ *
+ * `scanLibrary` 成功后后端会发 `library_scanned`，监听器随后调用
+ * `reloadBuilds`；这里同样调用一次，靠 `reloadBuilds` 的单飞去重，
+ * 事件丢失或事件早于返回值时都不会留下过期列表。
+ */
 export async function checkLibrary(): Promise<void> {
-	buildsLoading.set(true);
 	try {
 		await api.scanLibrary();
 		await reloadBuilds();
 	} catch (err) {
 		appError.set(String(err));
-	} finally {
-		buildsLoading.set(false);
 	}
 }
 
@@ -151,10 +193,7 @@ export async function initStores(): Promise<void> {
 		reloadQuickLaunch(),
 		reloadSettings(),
 		// 上次检查时间来自后端（落盘在 builds_last_refresh），重启不丢。
-		api
-			.getLastCheck()
-			.then((at) => buildsRefreshedAt.set(at ? new Date(at) : null))
-			.catch(() => undefined)
+		syncLastCheck()
 	]);
 
 	const progressUnlisten = await listen<DownloadTask>('download_progress', (event) => {
@@ -169,7 +208,9 @@ export async function initStores(): Promise<void> {
 	});
 
 	const buildsUpdatedUnlisten = await listen('builds_updated', () => {
+		buildsRefreshing.set(false);
 		void reloadBuilds();
+		void syncLastCheck();
 	});
 
 	const libraryScannedUnlisten = await listen('library_scanned', () => {

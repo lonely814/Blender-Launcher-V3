@@ -2,10 +2,11 @@
 //!
 //! 不让 WebView 直接请求有两个原因：
 //! 1. 应用自己的代理设置只作用于 reqwest，WebView 不走它；
-//! 2. 缓存文件走 Tauri 内置 `asset://`，不需要再开自定义 scheme。
+//! 2. 抓下来的图可以直接作为原始字节交给前端（blob URL），
+//!    不需要为缓存目录开放 asset 协议 scope。
 //!
 //! 30 秒轮换由前端定时器驱动（每 30 秒调一次本命令），后端只做「距上次
-//! 抓取不足 30 秒就直接复用缓存」的节流，避免多窗口/重复挂载把接口打爆。
+//! 抓取不足 25 秒就直接复用缓存」的节流，避免多窗口/重复挂载把接口打爆。
 
 use crate::service::http::build_client;
 use crate::service::settings;
@@ -40,13 +41,16 @@ fn cache_path() -> PathBuf {
     settings::cache_root().join(CACHE_FILE)
 }
 
-/// 抓一张新背景并返回可直接用于 CSS 的 data URL。
-/// 不走 `asset://`：Tauri 2 的 asset 协议默认受限，缓存目录未必在 scope 里。
+/// 读出壁纸原图并作为**原始字节**返回。
+///
+/// 之前返回 `data:image/webp;base64,...`：1.0 MB 的图要膨胀成 1.37 MB 字符串，
+/// 再经 JSON 转义过 IPC，每 30 秒重复一次。Tauri 的 `Response` 走原始字节通道，
+/// 前端拿到 `ArrayBuffer` 直接 `URL.createObjectURL`，不编码、不转义。
 #[tauri::command]
 pub async fn get_network_background(
     state: State<'_, AppState>,
     cache_state: State<'_, CacheState>,
-) -> Result<String, String> {
+) -> Result<tauri::ipc::Response, String> {
     let path = cache_path();
     let fresh = {
         let guard = cache_state.fetched_at.lock().unwrap();
@@ -54,7 +58,7 @@ pub async fn get_network_background(
     };
     if fresh && path.is_file() {
         let bytes = std::fs::read(&path).map_err(|err| err.to_string())?;
-        return Ok(format!("data:image/webp;base64,{}", base64_encode(&bytes)));
+        return Ok(tauri::ipc::Response::new(bytes));
     }
 
     let proxy = { state.settings.lock().unwrap().proxy.clone() };
@@ -82,34 +86,5 @@ pub async fn get_network_background(
     }
     *cache_state.fetched_at.lock().unwrap() = Some(Instant::now());
 
-    Ok(format!("data:image/webp;base64,{}", base64_encode(&bytes)))
-}
-
-/// 标准 base64：手写避免为一张壁纸引入 base64 依赖。
-fn base64_encode(bytes: &[u8]) -> String {
-    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
-    let mut i = 0;
-    while i + 3 <= bytes.len() {
-        let triple = ((bytes[i] as u32) << 16) | ((bytes[i + 1] as u32) << 8) | bytes[i + 2] as u32;
-        out.push(TABLE[((triple >> 18) & 63) as usize] as char);
-        out.push(TABLE[((triple >> 12) & 63) as usize] as char);
-        out.push(TABLE[((triple >> 6) & 63) as usize] as char);
-        out.push(TABLE[(triple & 63) as usize] as char);
-        i += 3;
-    }
-    let rem = bytes.len() - i;
-    if rem == 1 {
-        let triple = (bytes[i] as u32) << 16;
-        out.push(TABLE[((triple >> 18) & 63) as usize] as char);
-        out.push(TABLE[((triple >> 12) & 63) as usize] as char);
-        out.push_str("==");
-    } else if rem == 2 {
-        let triple = ((bytes[i] as u32) << 16) | ((bytes[i + 1] as u32) << 8);
-        out.push(TABLE[((triple >> 18) & 63) as usize] as char);
-        out.push(TABLE[((triple >> 12) & 63) as usize] as char);
-        out.push(TABLE[((triple >> 6) & 63) as usize] as char);
-        out.push('=');
-    }
-    out
+    Ok(tauri::ipc::Response::new(bytes.to_vec()))
 }
